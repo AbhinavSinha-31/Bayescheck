@@ -1,0 +1,26 @@
+# Local hooks use the versions pinned in the project. Activate the Python environment first.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-format
+        name: ruff format
+        entry: ruff format
+        language: system
+        types: [python]
+      - id: ruff-check
+        name: ruff check
+        entry: ruff check
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: mypy backend/app
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: frontend
+        name: frontend lint and types
+        entry: npm --prefix frontend run lint
+        language: system
+        files: ^frontend/.*\.(ts|tsx|js)$
+        pass_filenames: false

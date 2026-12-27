@@ -1,0 +1,143 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { emptySummary, json, mockApi, networkFailure, renderApp } from "@/test/helpers";
+import { PAGES } from "@/utils/navigation";
+
+const metric = (label: string) => screen.getByText(label).nextElementSibling;
+
+describe("navigation", () => {
+  it.each(PAGES.map((page) => [page.label, page.path]))("%s opens at its address", async (label, path) => {
+    mockApi();
+    renderApp(path);
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    const current = within(nav).getAllByRole("link", { current: "page" });
+    expect(current).toHaveLength(1);
+    expect(current[0]).toHaveTextContent(label);
+    expect(document.title).toBe(`${label} · BayesCheck`);
+    await screen.findByText("Connected");
+  });
+
+  it("shows a not-found page for an unknown address", async () => {
+    mockApi();
+    renderApp("/nope");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Page not found");
+    await screen.findByText("Connected");
+  });
+
+  it("opens help for the current page", async () => {
+    mockApi();
+    renderApp("/assumptions");
+    await userEvent.click(screen.getByRole("button", { name: "Help" }));
+    const dialog = screen.getByRole("dialog", { name: "Help: Assumption Checks" });
+    expect(within(dialog).getByText(/prove normality/)).toBeInTheDocument();
+  });
+
+  it("marks only unavailable modules with a phase", async () => {
+    mockApi();
+    renderApp();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(await within(nav).findByRole("link", { name: "Dataset Explorer Phase 2" })).toBeVisible();
+    expect(within(nav).getByRole("link", { name: "Statistical Analysis" })).toBeVisible();
+    expect(screen.getByText("1 of 2 available")).toBeVisible();
+  });
+});
+
+describe("overview", () => {
+  it("explains an empty workspace", async () => {
+    mockApi();
+    renderApp();
+    expect(await screen.findByText("No datasets yet.")).toBeVisible();
+    expect(screen.getByText("No analyses yet.")).toBeVisible();
+    expect(screen.getByText("Getting started")).toBeVisible();
+    expect(metric("Total")).toHaveTextContent("0");
+  });
+
+  it("shows the values the API returned", async () => {
+    const dataset = {
+      id: "d1",
+      name: "trial.csv",
+      rows: 12345,
+      columns: 7,
+      missing_cells: 89,
+      status: "ready",
+      uploaded_at: "2026-01-02T03:04:05Z",
+    };
+    mockApi({
+      "/api/v1/workspace/summary": json({
+        ...emptySummary,
+        current_dataset: dataset,
+        recent_datasets: [dataset],
+        analyses: { total: 6, pending: 1, completed: 3, failed: 2 },
+      }),
+    });
+    renderApp();
+    expect(await screen.findByText("2 failed")).toBeVisible();
+    expect(metric("Missing cells")).toHaveTextContent("89");
+    expect(metric("Completed")).toHaveTextContent("3");
+    expect(screen.getByRole("cell", { name: "12,345" })).toBeVisible();
+    expect(screen.queryByText("Getting started")).not.toBeInTheDocument();
+  });
+
+  it("shows no numbers when the API is down, then recovers", async () => {
+    mockApi({
+      "/api/v1/health": networkFailure,
+      "/api/v1/system/info": networkFailure,
+      "/api/v1/workspace/summary": networkFailure,
+    });
+    renderApp();
+    expect(await screen.findByText("Not reachable")).toBeVisible();
+    expect(screen.queryByText("Total")).not.toBeInTheDocument();
+
+    mockApi();
+    await userEvent.click(await screen.findByRole("button", { name: "Check again" }));
+    expect(await screen.findByText("No datasets yet.")).toBeVisible();
+    expect(screen.getByText("Connected")).toBeVisible();
+  });
+
+  it("separates a server fault from an unreachable API", async () => {
+    const error = { code: "storage_unavailable", message: "Storage broke.", details: [], request_id: "r1" };
+    mockApi({
+      "/api/v1/health": json({ error }, 503),
+      "/api/v1/workspace/summary": json({ error }, 503),
+    });
+    renderApp();
+    expect(await screen.findByText("Storage or server fault")).toBeVisible();
+    expect(await screen.findByText("Request ID: r1")).toBeVisible();
+  });
+
+  it("rejects a response with the wrong shape", async () => {
+    mockApi({ "/api/v1/workspace/summary": json({ analyses: "many" }) });
+    renderApp();
+    expect(await screen.findByText(/does not understand/)).toBeVisible();
+  });
+});
+
+describe("settings", () => {
+  it("saves the time zone, applies it and keeps it", async () => {
+    mockApi();
+    const first = renderApp("/settings");
+    const save = await screen.findByRole("button", { name: "Save preferences" });
+    expect(save).toBeDisabled();
+    await userEvent.selectOptions(screen.getByLabelText("Time zone"), "utc");
+    await userEvent.click(save);
+    expect(await screen.findByText("Preferences saved.")).toBeVisible();
+    await waitFor(() => expect(screen.getByText(/Last checked .* UTC\./)).toBeVisible());
+
+    first.unmount();
+    renderApp("/settings");
+    expect(await screen.findByLabelText("Time zone")).toHaveValue("utc");
+
+    await userEvent.click(screen.getByRole("button", { name: "Restore defaults" }));
+    expect(screen.getByLabelText("Time zone")).toHaveValue("local");
+  });
+
+  it("ignores stored preferences that are not valid", async () => {
+    localStorage.setItem("bayescheck.preferences", '{"checkInterval":0,"timeZone":"mars"}');
+    mockApi();
+    renderApp("/settings");
+    expect(await screen.findByLabelText("Connection check")).toHaveValue("30");
+    expect(await screen.findByText("1.2.3")).toBeVisible();
+  });
+});

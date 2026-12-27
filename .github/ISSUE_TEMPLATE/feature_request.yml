@@ -1,0 +1,13 @@
+name: Feature request
+description: Suggest a method or improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: "What are you trying to do?" }
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: For a statistical method, include a reference and a trusted implementation to test against.

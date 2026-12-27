@@ -1,0 +1,17 @@
+name: Statistical error
+description: A number, assumption or interpretation looks wrong
+labels: [statistics]
+body:
+  - type: textarea
+    id: claim
+    attributes: { label: "Which result or statement is wrong?" }
+    validations: { required: true }
+  - type: textarea
+    id: reference
+    attributes:
+      label: Reference
+      description: The value from another package (with its version and call), or a publication.
+    validations: { required: true }
+  - type: textarea
+    id: data
+    attributes: { label: "Minimal data and settings that reproduce it" }

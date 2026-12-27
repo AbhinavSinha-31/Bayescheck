@@ -1,0 +1,13 @@
+site_name: BayesCheck
+site_description: Statistical validation and analysis
+theme:
+  name: readthedocs
+nav:
+  - Home: index.md
+  - Architecture: architecture.md
+  - Statistical methodology: methodology.md
+  - Implementation plan: implementation-plan.md
+strict: true
+markdown_extensions:
+  - tables
+  - fenced_code

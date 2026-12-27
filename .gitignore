@@ -1,0 +1,77 @@
+# Environment files (the .env.example templates stay tracked)
+.env
+.env.*
+!.env.example
+
+# Credentials and keys
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+service-account*.json
+secrets.json
+.secrets/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Node
+node_modules/
+*.tsbuildinfo
+.eslintcache
+
+# Build output, test reports and archives
+/build/
+/backend/build/
+/frontend/build/
+/frontend/coverage/
+dist/
+site/
+test-results/
+playwright-report/
+blob-report/
+*.zip
+
+# Logs
+*.log
+
+# Local databases and workspace data
+.bayescheck/
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Private datasets and uploads. Anchored so that source folders with these names stay tracked.
+/data/
+/datasets/
+/uploads/
+/backend/data/
+/backend/datasets/
+/backend/uploads/
+
+# Operating systems and editors
+.DS_Store
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+.idea/
+.vscode/
+*.swp
+*~
