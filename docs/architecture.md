@@ -65,23 +65,17 @@ No endpoint uses this code yet. `backend/app/datasets` contains pure functions:
 | `inference` | Decide what each column contains, without changing a cell |
 | `profiling` | Calculate column statistics with pandas; undefined results carry a reason |
 
-### Known issue: memory use
+### Memory use
 
-A file near the 50 MB limit needs far more memory than its size. Measured with Python 3.13 on
-Windows, for the whole process:
+Reading a file still needs several times its size, mainly because every distinct cell is a Python
+string. Measured with Python 3.13 on Windows for reading, type detection and profiling, as the peak
+of the whole process:
 
-| File | Peak now | Peak with the changes below |
-| --- | --- | --- |
-| 48.6 MB, 2.4 million different decimal numbers | 495 MB | 320 MB |
-| 40.5 MB, 5 million cells with 4 different words | 554 MB | 191 MB |
+| File | Before | Now | Time now |
+| --- | --- | --- | --- |
+| 48.6 MB, 2.4 million different decimal numbers | 495 MB | 310 MB | 7.4 s |
+| 40.5 MB, 5 million cells with 4 different words | 555 MB | 165 MB | 1.7 s |
 
-Two causes were found. Both can be fixed without weakening validation, because the same strict
-reader would still check every row. Neither change has been made yet.
-
-1. `io.StringIO` stores four bytes per character, about 200 MB for a 50 MB file. Reading lines
-   through `io.TextIOWrapper` over the original bytes avoids that copy.
-2. Every cell is a separate string, even when a value repeats. Sharing equal strings while reading
-   removes most of the cost for columns with few distinct values.
-
-What remains is mainly one Python string per distinct cell. Until this is improved, process one file
-at a time.
+Two choices in `parsing` keep it down, and tests protect both. Lines are decoded one at a time,
+because `io.StringIO` holds four bytes per character. Equal cells share one string. Neither affects
+validation or the text of any cell.

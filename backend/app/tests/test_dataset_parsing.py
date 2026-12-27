@@ -1,10 +1,12 @@
 import csv
 import io
+import tracemalloc
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from app.datasets import parsing
 from app.datasets.models import MAX_POSITIONS, DatasetError, Limits
 from app.datasets.parsing import DELIMITERS, Delimiter, ParseOptions, parse_delimited
 
@@ -213,6 +215,43 @@ def test_a_file_exactly_at_every_limit_is_accepted() -> None:
     data = b"a,b\n1,2\n3,4\n"
     limits = Limits(max_bytes=len(data), max_cells=4, max_columns=2)
     assert parse_delimited(data, limits=limits).row_count == 2
+
+
+def test_reading_does_not_copy_the_file_several_times() -> None:
+    # Few long cells, so almost all memory used is for text. StringIO alone would add 4 times
+    # the size of the file.
+    data = b"a,b\n" + (b"x" * 500 + b"," + b"y" * 500 + b"\n") * 3_000
+    tracemalloc.start()
+    try:
+        table = parse_delimited(data)
+        held, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert table.row_count == 3_000
+    assert peak < 2 * len(data)
+    assert held < 0.1 * len(data)
+
+
+def test_equal_cells_share_one_string_and_similar_cells_do_not() -> None:
+    table = parse_delimited(b"a,b\ncontrol,control\ncontrol,control \nControl,CONTROL\n")
+    assert table.columns == (("control", "control", "Control"), ("control", "control ", "CONTROL"))
+    assert table.columns[0][0] is table.columns[0][1] is table.columns[1][0]
+
+
+def test_values_beyond_the_sharing_limit_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(parsing, "_MAX_SHARED_VALUES", 2)
+    values = ["one", "two", "three", "one", "three", "four"]
+    assert parse_delimited("\n".join(["a", *values]).encode()).columns == (tuple(values),)
+
+
+@pytest.mark.parametrize("ending", ["\n", "\r\n", "\r"])
+@pytest.mark.parametrize("codec", ["utf-8", "utf-16"])
+def test_text_is_intact_where_the_file_is_read_in_blocks(ending: str, codec: str) -> None:
+    # Different lengths move line endings and multi-byte characters across every block boundary.
+    rows = [[str(i), "é😀" * (i % 7), f"line{ending}{i}"] for i in range(4_000)]
+    lines = ["a,b,c", *(f'{a},{b},"{c}"' for a, b, c in rows)]
+    table = parse_delimited(ending.join(lines).encode(codec))
+    assert [list(row) for row in zip(*table.columns, strict=True)] == rows
 
 
 cell = st.text(st.characters(exclude_characters="\x00", exclude_categories=["Cs"]), max_size=8)

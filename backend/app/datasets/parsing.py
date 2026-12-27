@@ -27,6 +27,7 @@ Delimiter = Literal[",", ";", "\t", "|"]
 DELIMITERS: tuple[Delimiter, ...] = (",", ";", "\t", "|")
 DELIMITER_NAMES = {",": "comma", ";": "semicolon", "\t": "tab", "|": "vertical bar"}
 _SAMPLE_RECORDS = 50
+_MAX_SHARED_VALUES = 100_000
 
 # UTF-32 comes first: its little-endian marker starts with the UTF-16 one.
 _BYTE_ORDER_MARKS = (
@@ -46,6 +47,15 @@ class ParseOptions:
     delimiter: Delimiter | None = None
 
 
+@dataclass(frozen=True)
+class _Source:
+    """The bytes of a file that has been checked, and how to decode them."""
+
+    data: bytes
+    encoding: str
+    codec: str
+
+
 def parse_delimited(
     data: bytes, options: ParseOptions | None = None, limits: Limits | None = None
 ) -> RawTable:
@@ -53,18 +63,17 @@ def parse_delimited(
     limits = limits or Limits()
     if len(data) > limits.max_bytes:
         raise _error("too_large", f"The file is larger than {limits.max_bytes:,} bytes.")
-    text, encoding = _decode(data, options.encoding)
-    if not text or text.isspace():
-        raise _error("empty_file", "The file is empty.")
-    delimiter = options.delimiter or _detect_delimiter(text)
-    return _read(text, encoding, delimiter, limits)
+    source = _check_text(data, options.encoding)
+    delimiter = options.delimiter or _detect_delimiter(source)
+    return _read(source, delimiter, limits)
 
 
 def _error(code: str, message: str, location: str = "file") -> DatasetError:
     return DatasetError(code, [Issue(location, message)])
 
 
-def _decode(data: bytes, chosen: Encoding | None) -> tuple[str, str]:
+def _check_text(data: bytes, chosen: Encoding | None) -> _Source:
+    """Decode the whole file once to be sure that it is text. The result is not kept."""
     marked = next((name for mark, name in _BYTE_ORDER_MARKS if data.startswith(mark)), None)
     if marked == "utf-32":
         raise _error("unsupported_encoding", "UTF-32 is not supported. Save the file as UTF-8.")
@@ -95,13 +104,17 @@ def _decode(data: bytes, chosen: Encoding | None) -> tuple[str, str]:
         ) from None
     if "\x00" in text:
         raise _error("not_text", "The file contains NUL characters, so it is not plain text.")
-    return text, encoding
+    if not text or text.isspace():
+        raise _error("empty_file", "The file is empty.")
+    return _Source(data, encoding, codec)
 
 
-def _records(text: str, delimiter: str) -> Iterator[tuple[int, list[str]]]:
+def _records(source: _Source, delimiter: str) -> Iterator[tuple[int, list[str]]]:
     """Yield each record with the line it starts on. Quoted cells may span several lines."""
+    # Decoding line by line avoids StringIO, which holds four bytes for every character.
     # newline="" keeps line breaks inside quoted cells exactly as they are in the file.
-    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
+    lines = io.TextIOWrapper(io.BytesIO(source.data), encoding=source.codec, newline="")
+    reader = csv.reader(lines, delimiter=delimiter, strict=True)
     while True:
         line = reader.line_num + 1
         try:
@@ -124,7 +137,7 @@ def _is_blank_line(record: list[str]) -> bool:
     return not record or (len(record) == 1 and not record[0].strip())
 
 
-def _detect_delimiter(text: str) -> Delimiter:
+def _detect_delimiter(source: _Source) -> Delimiter:
     """Find the only delimiter that splits the first records into equal rows."""
     consistent: list[Delimiter] = []
     # If the file is damaged, use the likeliest delimiter so that the error describes the damage.
@@ -134,7 +147,7 @@ def _detect_delimiter(text: str) -> Delimiter:
         widths: list[int] = []
         complete = True
         try:
-            for _, record in islice(_records(text, delimiter), _SAMPLE_RECORDS):
+            for _, record in islice(_records(source, delimiter), _SAMPLE_RECORDS):
                 if not _is_blank_line(record):
                     widths.append(len(record))
         except DatasetError:
@@ -155,8 +168,8 @@ def _detect_delimiter(text: str) -> Delimiter:
     return consistent[0] if consistent else likeliest
 
 
-def _read(text: str, encoding: str, delimiter: str, limits: Limits) -> RawTable:
-    records = _records(text, delimiter)
+def _read(source: _Source, delimiter: str, limits: Limits) -> RawTable:
+    records = _records(source, delimiter)
     blank_lines: list[int] = []
     header: list[str] = []
     header_line = 0
@@ -177,6 +190,8 @@ def _read(text: str, encoding: str, delimiter: str, limits: Limits) -> RawTable:
     bad_total = 0
     rows = 0
     blank_cells: list[int] = []
+    # Equal cells share one string. The limit bounds the cost when most values are different.
+    shared: dict[str, str] = {}
     for line, record in records:
         if len(record) != width:
             if width > 1 and _is_blank_line(record):
@@ -195,7 +210,10 @@ def _read(text: str, encoding: str, delimiter: str, limits: Limits) -> RawTable:
         if rows * width > limits.max_cells:
             raise _error("too_many_cells", f"The file has more than {limits.max_cells:,} cells.")
         for append, value in zip(appenders, record, strict=True):
-            append(value)
+            if len(shared) < _MAX_SHARED_VALUES:
+                append(shared.setdefault(value, value))
+            else:
+                append(shared.get(value, value))
 
     if bad_total:
         raise DatasetError("inconsistent_rows", bad_rows, bad_total)
@@ -210,7 +228,7 @@ def _read(text: str, encoding: str, delimiter: str, limits: Limits) -> RawTable:
     return RawTable(
         names=names,
         columns=tuple(tuple(column) for column in columns),
-        encoding=encoding,
+        encoding=source.encoding,
         delimiter=delimiter,
         warnings=tuple(warnings),
     )
