@@ -9,11 +9,15 @@ DelimiterName = Literal["comma", "semicolon", "tab", "pipe"]
 
 
 class DatasetDetail(DatasetRecord):
-    format: Literal["csv"]
+    format: Literal["csv", "xlsx"]
     size_bytes: int
     sha256: str
-    encoding: str
-    delimiter: DelimiterName
+    # Text files only.
+    encoding: str | None
+    delimiter: DelimiterName | None
+    # Workbooks only. 1 is the first worksheet.
+    sheet: int | None = None
+    sheet_name: str | None = None
     warnings: list[DatasetWarning]
 
 
@@ -43,7 +47,8 @@ class PreviewColumn(BaseModel):
 class PreviewRow(BaseModel):
     # 1 is the first row after the header.
     number: int
-    # The text from the file, including markers such as "NA".
+    # The text from the file, including markers such as "NA". Numbers and dates of a workbook are
+    # written out as text.
     cells: list[str]
     # Positions in ``cells``, starting at 0, that count as missing.
     missing: list[int]

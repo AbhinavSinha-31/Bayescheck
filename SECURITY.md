@@ -35,6 +35,9 @@ The dataset API has these safeguards:
 - Uploads need a content type and header that a browser sends to another site only with permission.
 - Files are stored under generated identifiers. The name of an uploaded file is only a label.
 - File size, cells, columns and total storage are limited. Files are read as text and never run.
+- XLSX workbooks are limited to 200 MB once decompressed, and this is checked before anything is
+  decompressed. Their XML is read with defusedxml, which refuses entities and external references.
+  Formulas are never calculated, links are never followed, and workbooks with macros are refused.
 
 ## Public deployment
 

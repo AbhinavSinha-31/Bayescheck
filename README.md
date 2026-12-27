@@ -18,7 +18,7 @@ Despite the name, all currently planned methods are frequentist.
 
 | Available now | Planned, not available yet |
 | --- | --- |
-| Upload, validation, preview and column profiles of CSV, TSV and TXT files, on your own computer | Descriptive statistics and hypothesis tests (Phases 3 and 4) |
+| Upload, validation, preview and column profiles of CSV, TSV, TXT and XLSX files, on your own computer | Descriptive statistics and hypothesis tests (Phases 3 and 4) |
 | Overview, Documentation and Settings pages | Assumption checks and test recommendations (Phases 5 and 6) |
 | Live connection status and module availability | Diagnostics and reports (Phases 7 and 8) |
 
@@ -88,6 +88,7 @@ loads its viewer from a public CDN, so it needs an internet connection.
 | `BAYESCHECK_MAX_UPLOAD_BYTES` | `50000000` | Largest file |
 | `BAYESCHECK_MAX_CELLS` | `5000000` | Most cells in a file |
 | `BAYESCHECK_MAX_COLUMNS` | `500` | Most columns in a file |
+| `BAYESCHECK_MAX_EXPANDED_BYTES` | `200000000` | Largest size of an XLSX workbook once it is decompressed |
 | `BAYESCHECK_MAX_STORAGE_BYTES` | `1000000000` | Most space for all datasets |
 | `VITE_API_BASE_URL` | empty | Address of the API if it has a different origin, without `/api/v1` |
 | `VITE_GITHUB_URL` | empty | Repository link shown in the sidebar; must start with `https://` |

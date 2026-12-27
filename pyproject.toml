@@ -22,7 +22,12 @@ plugins = ["pydantic.mypy"]
 testpaths = ["backend/app/tests"]
 pythonpath = ["backend"]
 addopts = "--strict-markers --strict-config"
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # Notices about hand-made workbooks, such as a missing default style. They do no harm.
+    "ignore::UserWarning:openpyxl.styles.stylesheet",
+    "ignore::UserWarning:openpyxl.reader.workbook",
+]
 
 [tool.coverage.run]
 source = ["app"]

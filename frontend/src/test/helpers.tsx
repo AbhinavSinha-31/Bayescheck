@@ -96,6 +96,8 @@ export const datasetDetail: DatasetDetail = {
   sha256: "abc123",
   encoding: "utf-8",
   delimiter: "semicolon",
+  sheet: null,
+  sheet_name: null,
   warnings: [],
 };
 

@@ -6,7 +6,7 @@ import { Loading } from "@/components/shared/Loading";
 import { Pager } from "@/components/shared/Pager";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
-import { usePreview } from "@/hooks/useDatasets";
+import { useDataset, usePreview } from "@/hooks/useDatasets";
 import type { Preview } from "@/types/api";
 import { cn } from "@/utils/cn";
 import { formatCount } from "@/utils/format";
@@ -107,6 +107,7 @@ export function PreviewTable({ id }: { id: string }) {
   const [offset, setOffset] = useState(0);
   const [columnOffset, setColumnOffset] = useState(0);
   const { data, error, refetch, isPlaceholderData } = usePreview(id, offset, limit);
+  const isWorkbook = useDataset(id).data?.format === "xlsx";
   const selectId = useId();
 
   if (error) return <ErrorState error={error} onRetry={() => void refetch()} />;
@@ -115,7 +116,9 @@ export function PreviewTable({ id }: { id: string }) {
     <Card aria-label="Data preview" className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b px-5 py-2.5">
         <p className="text-muted-foreground">
-          Values are shown exactly as they are in the file.{" "}
+          {isWorkbook
+            ? "Values are shown as the workbook stores them, without number formats such as currency. Dates are written as year, month, day."
+            : "Values are shown exactly as they are in the file."}{" "}
           <span className="whitespace-nowrap">
             Dashed cells like <MissingCell text="" /> count as missing.
           </span>

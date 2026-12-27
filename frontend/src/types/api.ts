@@ -75,8 +75,12 @@ export const datasetDetailSchema = datasetSchema.extend({
   format: z.string(),
   size_bytes: count,
   sha256: z.string(),
-  encoding: z.string(),
-  delimiter: z.enum(["comma", "semicolon", "tab", "pipe"]),
+  /** Text files only. */
+  encoding: z.string().nullable(),
+  delimiter: z.enum(["comma", "semicolon", "tab", "pipe"]).nullable(),
+  /** Workbooks only. 1 is the first worksheet. */
+  sheet: count.nullable(),
+  sheet_name: z.string().nullable(),
   warnings: z.array(warningSchema),
 });
 

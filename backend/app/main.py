@@ -25,7 +25,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     dataset_service = DatasetService(
         database,
         DatasetFiles(settings.data_dir),
-        Limits(settings.max_upload_bytes, settings.max_cells, settings.max_columns),
+        Limits(
+            settings.max_upload_bytes,
+            settings.max_cells,
+            settings.max_columns,
+            settings.max_expanded_bytes,
+        ),
         settings.max_storage_bytes,
     )
 

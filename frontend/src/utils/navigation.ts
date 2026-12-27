@@ -69,7 +69,12 @@ export const PAGES: PageInfo[] = [
       {
         question: "Why was my file rejected?",
         answer:
-          "BayesCheck does not repair files, because a repair can move or change values without anyone noticing. The message lists the lines to correct in the original file.",
+          "BayesCheck does not repair files, because a repair can move or change values without anyone noticing. The message lists the lines or cells to correct in the original file.",
+      },
+      {
+        question: "What happens to formulas in a workbook?",
+        answer:
+          "They are never calculated here. BayesCheck reads the result that was saved with each formula, and refuses the worksheet if a result is missing. Opening and saving the workbook in a spreadsheet program adds it.",
       },
       {
         question: "Why is a column of numbers shown as text?",

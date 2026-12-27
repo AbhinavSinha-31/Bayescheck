@@ -75,8 +75,25 @@ The dataset endpoints do not exist when `BAYESCHECK_ENVIRONMENT=production`, unl
 | Module | Responsibility |
 | --- | --- |
 | `parsing` | Read a delimited file into unmodified text cells, or explain why it is rejected |
+| `excel` | Read one worksheet of an XLSX workbook into text cells, or explain why it is rejected |
 | `inference` | Decide what each column contains, without changing a cell |
 | `profiling` | Calculate column statistics with pandas; undefined results carry a reason |
+
+### Workbooks
+
+- openpyxl reads the structure and number formats. Cells are read as a stream through defusedxml,
+  because openpyxl does not tell an empty cell from a formula without a saved result. A workbook with
+  5 million cells needs about 230 MB of memory.
+- `sheet` is the number of the worksheet, where 1 is the first; chart sheets do not count. If several
+  worksheets are visible and none is chosen, the error `sheet_required` lists them.
+- The first row with content holds the column names. Values beside the named columns are refused.
+- Numbers are written in the shortest form of the stored 64-bit value, so `0.28999999999999998`
+  becomes `0.29`. Number formats are not applied; a warning says when they show percentages or
+  leading zeros.
+- Numbers with a date format become ISO 8601 text. Durations and times of day stay text.
+- Formulas give their saved result, with a warning. A formula without one is refused.
+- Merged cells are not filled in. Merged cells, hidden rows, hidden worksheets, blank rows and error
+  values are reported.
 
 ### Storage
 

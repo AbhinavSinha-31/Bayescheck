@@ -42,6 +42,26 @@ CREATE TABLE dataset_files (
     warnings_json TEXT NOT NULL
 );
 """,
+    # Workbooks have no text encoding. SQLite can only drop NOT NULL by copying the table.
+    """
+CREATE TABLE new_dataset_files (
+    dataset_id TEXT PRIMARY KEY REFERENCES datasets (id) ON DELETE CASCADE,
+    format TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+    sha256 TEXT NOT NULL,
+    encoding TEXT,
+    delimiter TEXT,
+    sheet INTEGER,
+    sheet_name TEXT,
+    warnings_json TEXT NOT NULL
+);
+INSERT INTO new_dataset_files
+    (dataset_id, format, size_bytes, sha256, encoding, delimiter, sheet, warnings_json)
+    SELECT dataset_id, format, size_bytes, sha256, encoding, delimiter, sheet, warnings_json
+    FROM dataset_files;
+DROP TABLE dataset_files;
+ALTER TABLE new_dataset_files RENAME TO dataset_files;
+""",
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
 

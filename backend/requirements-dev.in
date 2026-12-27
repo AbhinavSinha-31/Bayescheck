@@ -7,6 +7,8 @@ hypothesis
 mkdocs>=1.6,<2
 mypy
 pandas-stubs
+types-defusedxml
+types-openpyxl
 pre-commit
 pytest
 pytest-cov

@@ -14,6 +14,8 @@ class Limits:
     max_bytes: int = 50_000_000
     max_cells: int = 5_000_000
     max_columns: int = 500
+    # Workbooks are compressed, so a small file can hold a very large one.
+    max_expanded_bytes: int = 200_000_000
 
 
 @dataclass(frozen=True)
@@ -39,7 +41,8 @@ class DatasetWarning:
     """Something the user should know about a file that was accepted.
 
     ``rows`` are data rows, where 1 is the first row after the header. ``lines`` are lines of the
-    file. Both list at most ``MAX_POSITIONS`` entries; ``count`` is always complete.
+    file, or rows as the spreadsheet numbers them. Both list at most ``MAX_POSITIONS`` entries;
+    ``count`` is always complete.
     """
 
     code: str
@@ -52,13 +55,20 @@ class DatasetWarning:
 
 @dataclass(frozen=True)
 class RawTable:
-    """The cells of a file as the text that was in it. Nothing is converted or filled in."""
+    """The cells of a file as text. Nothing is filled in.
+
+    Text files have an encoding and a delimiter, and their cells are exactly the text in the file.
+    Workbooks have a sheet, and their numbers and dates are written out as text.
+    """
 
     names: tuple[str, ...]
     columns: tuple[tuple[str, ...], ...]
-    encoding: str
-    delimiter: str
     warnings: tuple[DatasetWarning, ...]
+    encoding: str | None = None
+    delimiter: str | None = None
+    # 1 is the first worksheet.
+    sheet: int | None = None
+    sheet_name: str | None = None
 
     @property
     def row_count(self) -> int:

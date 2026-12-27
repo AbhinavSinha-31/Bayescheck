@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     max_upload_bytes: PositiveInt = 50_000_000
     max_cells: PositiveInt = 5_000_000
     max_columns: PositiveInt = 500
+    # Size of an XLSX workbook once it is decompressed.
+    max_expanded_bytes: PositiveInt = 200_000_000
     max_storage_bytes: PositiveInt = 1_000_000_000
 
     @property

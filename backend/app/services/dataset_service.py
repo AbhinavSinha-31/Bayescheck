@@ -6,7 +6,7 @@ import logging
 import sys
 import unicodedata
 from collections.abc import AsyncIterator
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
@@ -26,6 +26,7 @@ from app.core.exceptions import (
     UploadInterruptedError,
     UploadTooLargeError,
 )
+from app.datasets.excel import SheetRequiredError, parse_workbook
 from app.datasets.inference import infer_types, is_missing
 from app.datasets.models import DatasetError, Limits, RawTable
 from app.datasets.parsing import Delimiter, Encoding, ParseOptions, parse_delimited
@@ -45,7 +46,8 @@ from app.schemas.workspace import DatasetRecord
 from app.storage.database import Database
 from app.storage.dataset_files import ORIGINAL, PROFILE, DatasetFiles, storage_errors
 
-EXTENSIONS = (".csv", ".tsv", ".txt")
+WORKBOOK_EXTENSION = ".xlsx"
+EXTENSIONS = (".csv", ".tsv", ".txt", WORKBOOK_EXTENSION)
 MAX_NAME_LENGTH = 255
 MAX_PREVIEW_CHARACTERS = 1_000
 
@@ -60,7 +62,7 @@ _DELIMITER_NAMES: dict[str, DelimiterName] = {
 }
 
 # A stored dataset was accepted already. Lowering a limit later must not make it unreadable.
-_NO_LIMITS = Limits(sys.maxsize, sys.maxsize, sys.maxsize)
+_NO_LIMITS = Limits(sys.maxsize, sys.maxsize, sys.maxsize, sys.maxsize)
 
 _SELECT = "SELECT * FROM datasets JOIN dataset_files ON dataset_id = id "
 
@@ -76,8 +78,32 @@ def display_name(filename: str) -> str:
     if any(unicodedata.category(character) in ("Cc", "Cf", "Cs") for character in name):
         raise InvalidFilenameError("The file name contains invisible characters. Rename the file.")
     if not name.lower().endswith(EXTENSIONS):
-        raise UnsupportedTypeError("Only CSV, TSV and TXT files can be uploaded.")
+        raise UnsupportedTypeError("Only CSV, TSV, TXT and XLSX files can be uploaded.")
     return name
+
+
+@dataclass(frozen=True)
+class ReadingChoices:
+    """What the user chose about reading a file. ``None`` means detect."""
+
+    encoding: Encoding | None = None
+    delimiter: DelimiterName | None = None
+    sheet: int | None = None
+
+
+def check_choices(name: str, choices: ReadingChoices) -> None:
+    """Refuse choices that would have no effect, instead of ignoring them silently."""
+    if name.lower().endswith(WORKBOOK_EXTENSION):
+        given: dict[str, object] = {"encoding": choices.encoding, "delimiter": choices.delimiter}
+        message = "This applies only to text files, not to a workbook."
+    else:
+        given = {"sheet": choices.sheet}
+        message = "This applies only to XLSX workbooks."
+    details = [ErrorDetail(field=field, message=message) for field, value in given.items() if value]
+    if details:
+        raise DatasetRejectedError(
+            "unused_option", "A reading option does not apply to this file.", details
+        )
 
 
 class DatasetService:
@@ -107,14 +133,12 @@ class DatasetService:
         self,
         name: str,
         chunks: AsyncIterator[bytes],
-        encoding: Encoding | None,
-        delimiter: DelimiterName | None,
+        choices: ReadingChoices,
     ) -> DatasetDetail:
         folder = self._files.stage()
         try:
             digest = await self._receive(folder / ORIGINAL, chunks)
-            options = ParseOptions(encoding, DELIMITERS[delimiter] if delimiter else None)
-            return await run_in_threadpool(self._process, folder, name, digest, options)
+            return await run_in_threadpool(self._process, folder, name, digest, choices)
         finally:
             # After success the folder has moved, and there is nothing to remove.
             self._files.discard(folder)
@@ -144,7 +168,7 @@ class DatasetService:
         )
 
     def _process(
-        self, folder: Path, name: str, digest: str, options: ParseOptions
+        self, folder: Path, name: str, digest: str, choices: ReadingChoices
     ) -> DatasetDetail:
         with self._processing:
             with storage_errors():
@@ -156,8 +180,9 @@ class DatasetService:
             with self._reading:
                 # Free the memory of the last table before reading another.
                 self._last_table = None
+            is_workbook = name.lower().endswith(WORKBOOK_EXTENSION)
             try:
-                table = parse_delimited(data, options, self._limits)
+                table = _parse(data, choices, self._limits, is_workbook=is_workbook)
             except DatasetError as exc:
                 raise _rejection(exc) from None
             types = infer_types(table)
@@ -175,11 +200,13 @@ class DatasetService:
                 missing_cells=sum(column.missing for column in types),
                 status="ready",
                 uploaded_at=datetime.now(UTC),
-                format="csv",
+                format="xlsx" if is_workbook else "csv",
                 size_bytes=len(data),
                 sha256=digest,
                 encoding=table.encoding,
-                delimiter=_DELIMITER_NAMES[table.delimiter],
+                delimiter=_DELIMITER_NAMES[table.delimiter] if table.delimiter else None,
+                sheet=table.sheet,
+                sheet_name=table.sheet_name,
                 warnings=[*table.warnings, *(w for column in types for w in column.warnings)],
             )
             with self._reading:
@@ -213,8 +240,8 @@ class DatasetService:
             )
             connection.execute(
                 "INSERT INTO dataset_files "
-                "(dataset_id, format, size_bytes, sha256, encoding, delimiter, warnings_json) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "(dataset_id, format, size_bytes, sha256, encoding, delimiter, sheet, "
+                "sheet_name, warnings_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     detail.id,
                     detail.format,
@@ -222,6 +249,8 @@ class DatasetService:
                     detail.sha256,
                     detail.encoding,
                     detail.delimiter,
+                    detail.sheet,
+                    detail.sheet_name,
                     warnings,
                 ),
             )
@@ -284,8 +313,8 @@ class DatasetService:
             raise StorageUnavailableError("The stored file has changed since it was uploaded.")
         # UTF-16 is recognised by its marker and cannot be chosen.
         encoding = next((e for e in get_args(Encoding) if e == detail.encoding), None)
-        options = ParseOptions(encoding, DELIMITERS[detail.delimiter])
-        table = parse_delimited(data, options, _NO_LIMITS)
+        choices = ReadingChoices(encoding, detail.delimiter, detail.sheet)
+        table = _parse(data, choices, _NO_LIMITS, is_workbook=detail.format == "xlsx")
         self._last_table = (detail.id, table)
         return table
 
@@ -307,9 +336,18 @@ class DatasetService:
                 self._files.discard(folder)
 
 
+def _parse(data: bytes, choices: ReadingChoices, limits: Limits, *, is_workbook: bool) -> RawTable:
+    if is_workbook:
+        return parse_workbook(data, choices.sheet, limits)
+    delimiter = DELIMITERS[choices.delimiter] if choices.delimiter else None
+    return parse_delimited(data, ParseOptions(choices.encoding, delimiter), limits)
+
+
 def _rejection(error: DatasetError) -> DatasetRejectedError:
     shown = len(error.issues)
     message = "This file could not be loaded."
+    if isinstance(error, SheetRequiredError):
+        message = "This workbook has several worksheets. Choose the one to load."
     if error.total > shown:
         message += f" {error.total:,} problems were found. The first {shown} are listed."
     details = [ErrorDetail(field=issue.location, message=issue.message) for issue in error.issues]

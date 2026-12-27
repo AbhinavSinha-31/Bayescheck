@@ -10,7 +10,7 @@ from starlette.requests import ClientDisconnect
 from app.core.exceptions import StorageUnavailableError, UploadInterruptedError
 from app.datasets.models import Limits
 from app.schemas.dataset import DatasetDetail
-from app.services.dataset_service import DatasetService
+from app.services.dataset_service import DatasetService, ReadingChoices
 from app.storage import database as database_module
 from app.storage.database import SCHEMA_VERSION, Database
 from app.storage.dataset_files import DatasetFiles
@@ -74,13 +74,38 @@ def upload(service: DatasetService, *chunks: bytes | Exception) -> DatasetDetail
                 raise chunk
             yield chunk
 
-    return asyncio.run(service.upload("a.csv", stream(), None, None))
+    return asyncio.run(service.upload("a.csv", stream(), ReadingChoices()))
 
 
 def test_version_1_is_upgraded_without_losing_records(old_database: Database) -> None:
     old_database.initialise()
     old_database.initialise()
-    assert state(old_database) == (2, {"datasets", "analyses", "dataset_files"}, ["old.csv", "Old"])
+    tables = {"datasets", "analyses", "dataset_files"}
+    assert state(old_database) == (SCHEMA_VERSION, tables, ["old.csv", "Old"])
+
+
+def test_version_2_is_upgraded_without_losing_details(
+    old_database: Database, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    with monkeypatch.context() as patch:
+        patch.setattr(database_module, "_MIGRATIONS", database_module._MIGRATIONS[:2])
+        patch.setattr(database_module, "SCHEMA_VERSION", 2)
+        old_database.initialise()
+        with old_database.connect() as connection:
+            connection.execute(
+                "INSERT INTO dataset_files VALUES "
+                "('d1', 'csv', 9, 'abc', 'utf-16', 'semicolon', NULL, '[]')"
+            )
+    old_database.initialise()
+    service = DatasetService(old_database, DatasetFiles(tmp_path), Limits(), 10**9)
+    detail = service.detail("d1")
+    assert (detail.name, detail.format, detail.size_bytes) == ("old.csv", "csv", 9)
+    assert (detail.sha256, detail.encoding, detail.delimiter) == ("abc", "utf-16", "semicolon")
+    assert (detail.sheet, detail.sheet_name) == (None, None)
+    with old_database.connect() as connection:
+        # Deleting a dataset still deletes its details.
+        connection.execute("DELETE FROM datasets")
+        assert connection.execute("SELECT COUNT(*) FROM dataset_files").fetchone()[0] == 0
 
 
 def test_new_and_upgraded_databases_have_the_same_schema(
@@ -127,7 +152,7 @@ def test_cancelled_upload_leaves_nothing(service: DatasetService, tmp_path: Path
             started.set()
             await asyncio.sleep(60)
 
-        task = asyncio.create_task(service.upload("a.csv", stream(), None, None))
+        task = asyncio.create_task(service.upload("a.csv", stream(), ReadingChoices()))
         await started.wait()
         assert len(stored(tmp_path)) == 1
         task.cancel()

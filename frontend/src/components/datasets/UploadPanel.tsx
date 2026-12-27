@@ -2,6 +2,7 @@ import { CircleAlert, FileUp } from "lucide-react";
 import { useEffect, useId, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router";
 
+import { SheetChooser, sheetsIn, type Sheet } from "@/components/datasets/SheetChooser";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
@@ -11,7 +12,8 @@ import type { UploadLimits } from "@/types/api";
 import { cn } from "@/utils/cn";
 import { formatBytes, formatCount } from "@/utils/format";
 
-const EXTENSIONS = [".csv", ".tsv", ".txt"];
+const EXTENSIONS = [".csv", ".tsv", ".txt", ".xlsx"];
+const NO_CHOICES: ReadingChoices = { encoding: "", delimiter: "", sheet: "" };
 const ENCODING_PROBLEMS = ["invalid_encoding", "encoding_conflict"];
 const DELIMITER_PROBLEMS = ["ambiguous_delimiter", "inconsistent_rows", "malformed_quotes"];
 const TEMPORARY_PROBLEMS = [
@@ -26,13 +28,16 @@ const TEMPORARY_PROBLEMS = [
 type State =
   | { step: "idle" }
   | { step: "sending"; file: File; sent: number }
+  | { step: "choosing"; file: File }
   | { step: "failed"; file: File; error: ApiError };
+
+const isWorkbook = (file: File) => file.name.toLowerCase().endsWith(".xlsx");
 
 /** Finds problems that are certain before anything is sent. The API checks everything again. */
 function problemWith(file: File, limits: UploadLimits | undefined): ApiError | null {
   if (!EXTENSIONS.some((extension) => file.name.toLowerCase().endsWith(extension))) {
     return new ApiError(
-      "Only CSV, TSV and TXT files can be uploaded. Export a spreadsheet as CSV first.",
+      "Only CSV, TSV, TXT and XLSX files can be uploaded. Save another kind of spreadsheet as XLSX or CSV first.",
       "unsupported_type",
     );
   }
@@ -47,7 +52,9 @@ function problemWith(file: File, limits: UploadLimits | undefined): ApiError | n
 
 export function UploadPanel({ limits }: { limits: UploadLimits | undefined }) {
   const [state, setState] = useState<State>({ step: "idle" });
-  const [choices, setChoices] = useState<ReadingChoices>({ encoding: "", delimiter: "" });
+  const [choices, setChoices] = useState(NO_CHOICES);
+  /** The worksheets of the current file, once the API has listed them. */
+  const [sheets, setSheets] = useState<Sheet[]>([]);
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -88,7 +95,8 @@ export function UploadPanel({ limits }: { limits: UploadLimits | undefined }) {
     upload.mutate(
       {
         file,
-        choices: options,
+        // Encodings and separators apply only to text files.
+        choices: isWorkbook(file) ? { ...NO_CHOICES, sheet: options.sheet } : options,
         signal: controller.signal,
         onProgress: (sent) => setState({ step: "sending", file, sent }),
       },
@@ -99,6 +107,9 @@ export function UploadPanel({ limits }: { limits: UploadLimits | undefined }) {
           if (error instanceof ApiError && error.code === "cancelled") {
             setState({ step: "idle" });
             setNotice("The upload was cancelled. Nothing was stored.");
+          } else if (error instanceof ApiError && error.code === "sheet_required") {
+            setSheets(sheetsIn(error.details));
+            setState({ step: "choosing", file });
           } else {
             const known = error instanceof ApiError ? error : new ApiError(error.message, "unknown");
             setState({ step: "failed", file, error: known });
@@ -116,8 +127,9 @@ export function UploadPanel({ limits }: { limits: UploadLimits | undefined }) {
       return;
     }
     // Choices made for the last file may be wrong for this one.
-    const fresh: ReadingChoices = step === "idle" ? choices : { encoding: "", delimiter: "" };
+    const fresh = step === "idle" ? { ...choices, sheet: "" } : NO_CHOICES;
     setChoices(fresh);
+    setSheets([]);
     start(file, fresh);
   };
 
@@ -170,7 +182,7 @@ export function UploadPanel({ limits }: { limits: UploadLimits | undefined }) {
               <div>
                 <p className="font-medium">Drop a file here, or choose one</p>
                 <p className="mt-0.5 text-muted-foreground">
-                  CSV, TSV or TXT with column names in the first row.
+                  CSV, TSV, TXT or XLSX with column names in the first row.
                   {limits &&
                     ` Up to ${formatBytes(limits.max_upload_bytes)}, ${formatCount(limits.max_columns)} columns and ${formatCount(limits.max_cells)} cells.`}
                 </p>
@@ -178,7 +190,7 @@ export function UploadPanel({ limits }: { limits: UploadLimits | undefined }) {
               <Button onClick={() => input.current?.click()}>Choose file</Button>
               <details className="mt-1 text-left">
                 <summary className="cursor-pointer text-center text-muted-foreground hover:text-foreground">
-                  Reading options
+                  Reading options for text files
                 </summary>
                 <Choices value={choices} onChange={setChoices} showEncoding showDelimiter />
               </details>
@@ -191,6 +203,19 @@ export function UploadPanel({ limits }: { limits: UploadLimits | undefined }) {
               onCancel={() => abort.current?.abort()}
             />
           )}
+          {state.step === "choosing" && (
+            <SheetChooser
+              file={state.file}
+              sheets={sheets}
+              initial={choices.sheet}
+              onLoad={(sheet) => {
+                const next = { ...choices, sheet };
+                setChoices(next);
+                start(state.file, next);
+              }}
+              onChooseFile={() => input.current?.click()}
+            />
+          )}
           {state.step === "failed" && (
             <Failure
               file={state.file}
@@ -199,6 +224,11 @@ export function UploadPanel({ limits }: { limits: UploadLimits | undefined }) {
               onChoices={setChoices}
               onRetry={() => start(state.file, choices)}
               onChoose={() => input.current?.click()}
+              onChooseSheet={
+                sheets.length > 1
+                  ? () => setState({ step: "choosing", file: state.file })
+                  : undefined
+              }
             />
           )}
         </div>
@@ -260,9 +290,12 @@ interface FailureProps {
   onChoices: (choices: ReadingChoices) => void;
   onRetry: () => void;
   onChoose: () => void;
+  /** Left out if the file has no other worksheets. */
+  onChooseSheet: (() => void) | undefined;
 }
 
-function Failure({ file, error, choices, onChoices, onRetry, onChoose }: FailureProps) {
+function Failure(props: FailureProps) {
+  const { file, error, choices, onChoices, onRetry, onChoose, onChooseSheet } = props;
   const showEncoding = ENCODING_PROBLEMS.includes(error.code);
   const showDelimiter = DELIMITER_PROBLEMS.includes(error.code);
   const canRetry = showEncoding || showDelimiter || TEMPORARY_PROBLEMS.includes(error.code);
@@ -310,7 +343,12 @@ function Failure({ file, error, choices, onChoices, onRetry, onChoose }: Failure
         )}
         <div className="mt-4 flex flex-wrap gap-2">
           {canRetry && <Button onClick={onRetry}>Try again</Button>}
-          <Button variant={canRetry ? "outline" : "default"} onClick={onChoose}>
+          {onChooseSheet && (
+            <Button variant={canRetry ? "outline" : "default"} onClick={onChooseSheet}>
+              Choose another worksheet
+            </Button>
+          )}
+          <Button variant={canRetry || onChooseSheet ? "outline" : "default"} onClick={onChoose}>
             Choose another file
           </Button>
         </div>

@@ -17,8 +17,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   off in production by default. The database is upgraded to schema version 2.
 - Dataset Explorer: upload with progress and explained errors, a preview that shows cells as they are
   in the file, column profiles, missing values, and deletion with confirmation.
+- XLSX workbooks: one worksheet for each dataset, chosen by number. Formulas and macros are never
+  run, and formulas without a saved result are refused. The database is upgraded to schema version 3.
 
 ### Fixed
 
+- Buttons keep enough contrast while the pointer is over them.
 - Pages other than the overview no longer return 404 on Netlify when opened directly or refreshed.
 - The message for an unreachable API explains that an idle server may still be starting.

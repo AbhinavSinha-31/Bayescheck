@@ -24,7 +24,7 @@ const VIEWS = [
   { id: "missing", label: "Missing values", Content: MissingValues },
 ];
 
-const separators: Record<DatasetDetail["delimiter"], string> = {
+const separators: Record<NonNullable<DatasetDetail["delimiter"]>, string> = {
   comma: "Comma",
   semicolon: "Semicolon",
   tab: "Tab",
@@ -44,10 +44,13 @@ function Summary({ dataset }: { dataset: DatasetDetail }) {
   ];
   const facts = [
     ["Uploaded", formatDateTime(dataset.uploaded_at, timeZone)],
-    ["Text encoding", dataset.encoding.toUpperCase()],
-    ["Column separator", separators[dataset.delimiter]],
+    ...(dataset.encoding ? [["Text encoding", dataset.encoding.toUpperCase()]] : []),
+    ...(dataset.delimiter ? [["Column separator", separators[dataset.delimiter]]] : []),
+    ...(dataset.sheet
+      ? [["Worksheet", `${dataset.sheet_name ?? ""} (number ${dataset.sheet})`]]
+      : []),
     ["SHA-256 checksum", dataset.sha256],
-  ] as const;
+  ] as [string, string][];
   return (
     <Card aria-label="Summary">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-5 p-5 sm:grid-cols-4">
@@ -64,9 +67,9 @@ function Summary({ dataset }: { dataset: DatasetDetail }) {
         </summary>
         <dl className="mt-3 grid gap-x-4 gap-y-3 pb-2 sm:grid-cols-3">
           {facts.map(([label, value], index) => (
-            <div key={label} className={cn(index === 3 && "sm:col-span-3")}>
+            <div key={label} className={cn(index === facts.length - 1 && "sm:col-span-3")}>
               <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="mt-0.5 break-all">{value}</dd>
+              <dd className="mt-0.5 wrap-anywhere">{value}</dd>
             </div>
           ))}
         </dl>
@@ -151,7 +154,10 @@ function DatasetView({ id }: { id: string }) {
       </header>
       <div className="space-y-5">
         <Summary dataset={dataset} />
-        <Warnings warnings={dataset.warnings} />
+        <Warnings
+          warnings={dataset.warnings}
+          lineUnit={dataset.format === "xlsx" ? "Spreadsheet row" : "Line"}
+        />
         <nav aria-label="Dataset views" className="flex gap-1 overflow-x-auto border-b">
           {VIEWS.map((entry) => (
             <Link

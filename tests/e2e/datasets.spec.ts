@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
 import AxeBuilder from "@axe-core/playwright";
@@ -88,6 +89,77 @@ test("an encoding can be chosen when it is not certain", async ({ page }) => {
   await page.getByLabel("Text encoding").selectOption("windows-1252");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("cell", { name: "Málaga" })).toBeVisible();
+});
+
+/** Saves a workbook with the Python environment that also runs the API. */
+const workbook = execFileSync(
+  "python",
+  [
+    "-c",
+    `
+import datetime, io, sys
+from openpyxl import Workbook
+book = Workbook()
+sheet = book.active
+sheet.title = "Trial"
+sheet.append(["id", "site", "visit", "dose", "score"])
+for i in range(1, 121):
+    day = datetime.date(2026, 1, 1) + datetime.timedelta(days=i)
+    sheet.append([f"{i:04}", "north" if i % 4 == 1 else None, day, i * 0.29, i])
+for i in range(1, 121, 4):
+    sheet.merge_cells(start_row=i + 1, end_row=i + 4, start_column=2, end_column=2)
+totals = book.create_sheet("Totals")
+totals.append(["name", "total"])
+totals.append(["score", "=SUM(Trial!E2:E121)"])
+# Not straight to the output: on Windows, the positions in the archive would be wrong.
+file = io.BytesIO()
+book.save(file)
+sys.stdout.buffer.write(file.getvalue())
+`,
+  ],
+  { maxBuffer: 1e7 },
+);
+
+test("a worksheet can be chosen, explored and deleted", async ({ page }) => {
+  const name = await upload(page, workbook, uniqueName().replace(".csv", ".xlsx"));
+  await expect(page.getByRole("group", { name: "Choose a worksheet" })).toBeVisible();
+  await expectAccessible(page);
+
+  // The second worksheet cannot be loaded, which leads back to the choice.
+  await page.getByRole("radio", { name: "Totals" }).check();
+  await page.getByRole("button", { name: "Load worksheet" }).click();
+  await expect(page.getByText("cell B2")).toBeVisible();
+  await expect(page.getByText(/This formula has no saved result/)).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Choose another worksheet" }).click();
+  await page.getByRole("radio", { name: "Totals" }).focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("radio", { name: "Trial" })).toBeChecked();
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  await expect(page.getByText(/Merged cells keep a value only in their first cell/)).toBeVisible();
+  await expect(page.getByRole("row", { name: /^1 0001 north 2026-01-02 0.29 1$/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /^2 0002 blank/ })).toBeVisible();
+  await page.getByText("File details").click();
+  await expect(page.getByText("Trial (number 1)")).toBeVisible();
+  await expectAccessible(page);
+
+  await page.getByRole("link", { name: "Columns" }).click();
+  const score = page.getByRole("region", { name: "Column score" });
+  await expect(score.getByText("60.5").first()).toBeVisible();
+  const visit = page.getByRole("region", { name: "Column visit" });
+  await expect(visit.getByText("2026-05-01")).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete dataset" }).click();
+  await expect(page.getByText(`${name} and its files were deleted.`)).toBeVisible();
+});
+
+test("a file that only claims to be a workbook is explained", async ({ page }) => {
+  const name = await upload(page, TRIAL, uniqueName().replace(".csv", ".xlsx"));
+  await expect(page.getByText(`${name} was not uploaded`)).toBeVisible();
+  await expect(page.getByText(/not an Excel workbook/)).toBeVisible();
 });
 
 test("a file can be dropped on the page", async ({ page }) => {

@@ -9,10 +9,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        default: "bg-primary text-primary-foreground hover:bg-[color-mix(in_srgb,var(--color-primary),black_12%)]",
         outline: "border border-input bg-card hover:bg-muted",
         ghost: "hover:bg-muted",
-        destructive: "bg-destructive text-primary-foreground hover:bg-destructive/90",
+        destructive: "bg-destructive text-primary-foreground hover:bg-[color-mix(in_srgb,var(--color-destructive),black_12%)]",
       },
       size: { default: "h-9 px-3.5", sm: "h-8 px-3", icon: "size-9" },
     },

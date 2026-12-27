@@ -7,7 +7,7 @@ pads short rows, and turns the first column into an index when every row is too 
 import csv
 import io
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from itertools import islice
 from typing import Literal
@@ -62,13 +62,13 @@ def parse_delimited(
     options = options or ParseOptions()
     limits = limits or Limits()
     if len(data) > limits.max_bytes:
-        raise _error("too_large", f"The file is larger than {limits.max_bytes:,} bytes.")
+        raise file_error("too_large", f"The file is larger than {limits.max_bytes:,} bytes.")
     source = _check_text(data, options.encoding)
     delimiter = options.delimiter or _detect_delimiter(source)
     return _read(source, delimiter, limits)
 
 
-def _error(code: str, message: str, location: str = "file") -> DatasetError:
+def file_error(code: str, message: str, location: str = "file") -> DatasetError:
     return DatasetError(code, [Issue(location, message)])
 
 
@@ -76,14 +76,14 @@ def _check_text(data: bytes, chosen: Encoding | None) -> _Source:
     """Decode the whole file once to be sure that it is text. The result is not kept."""
     marked = next((name for mark, name in _BYTE_ORDER_MARKS if data.startswith(mark)), None)
     if marked == "utf-32":
-        raise _error("unsupported_encoding", "UTF-32 is not supported. Save the file as UTF-8.")
+        raise file_error("unsupported_encoding", "UTF-32 is not supported. Save the file as UTF-8.")
     if marked and chosen and chosen != marked:
-        raise _error(
+        raise file_error(
             "encoding_conflict",
             f"The file is marked as {marked.upper()}, which differs from the chosen encoding.",
         )
     if marked != "utf-16" and b"\x00" in data:
-        raise _error(
+        raise file_error(
             "not_text",
             "The file contains NUL bytes, so it is not plain text. "
             "If it is a spreadsheet, export it as CSV in UTF-8.",
@@ -94,18 +94,18 @@ def _check_text(data: bytes, chosen: Encoding | None) -> _Source:
         text = data.decode(codec)
     except UnicodeDecodeError as exc:
         if encoding == "utf-16":
-            raise _error("invalid_encoding", "The file is not valid UTF-16.") from None
+            raise file_error("invalid_encoding", "The file is not valid UTF-16.") from None
         line = len(data[: exc.start].splitlines()) or 1
-        raise _error(
+        raise file_error(
             "invalid_encoding",
             f"The text is not valid {encoding.upper()}. "
             "Choose the encoding the file was saved with, or save it as UTF-8.",
             f"line {line}",
         ) from None
     if "\x00" in text:
-        raise _error("not_text", "The file contains NUL characters, so it is not plain text.")
+        raise file_error("not_text", "The file contains NUL characters, so it is not plain text.")
     if not text or text.isspace():
-        raise _error("empty_file", "The file is empty.")
+        raise file_error("empty_file", "The file is empty.")
     return _Source(data, encoding, codec)
 
 
@@ -127,9 +127,9 @@ def _records(source: _Source, delimiter: str) -> Iterator[tuple[int, list[str]]]
                     f"A cell is longer than {csv.field_size_limit():,} characters. "
                     "A quotation mark may be missing."
                 )
-                raise _error("cell_too_long", message, f"line {line}") from None
+                raise file_error("cell_too_long", message, f"line {line}") from None
             message = "A quotation mark is missing or misplaced in the row that starts here."
-            raise _error("malformed_quotes", message, f"line {line}") from None
+            raise file_error("malformed_quotes", message, f"line {line}") from None
         yield line, record
 
 
@@ -161,7 +161,7 @@ def _detect_delimiter(source: _Source) -> Delimiter:
             likeliest, best_score = delimiter, matching
     if len(consistent) > 1:
         names = " or ".join(DELIMITER_NAMES[d] for d in consistent)
-        raise _error(
+        raise file_error(
             "ambiguous_delimiter",
             f"The columns could be separated by {names}. Choose which one is correct.",
         )
@@ -180,8 +180,10 @@ def _read(source: _Source, delimiter: str, limits: Limits) -> RawTable:
         header_line, header = line, record
         break
     if not header:
-        raise _error("empty_file", "The file is empty.")
-    names, warnings = _column_names(header, header_line, limits)
+        raise file_error("empty_file", "The file is empty.")
+    location = f"line {header_line}"
+    check_column_count(len(header), location, limits)
+    names, warnings = column_names(header, location)
 
     width = len(names)
     columns: list[list[str]] = [[] for _ in names]
@@ -190,8 +192,7 @@ def _read(source: _Source, delimiter: str, limits: Limits) -> RawTable:
     bad_total = 0
     rows = 0
     blank_cells: list[int] = []
-    # Equal cells share one string. The limit bounds the cost when most values are different.
-    shared: dict[str, str] = {}
+    share = share_strings()
     for line, record in records:
         if len(record) != width:
             if width > 1 and _is_blank_line(record):
@@ -208,17 +209,16 @@ def _read(source: _Source, delimiter: str, limits: Limits) -> RawTable:
             record = [""]
         rows += 1
         if rows * width > limits.max_cells:
-            raise _error("too_many_cells", f"The file has more than {limits.max_cells:,} cells.")
+            raise file_error(
+                "too_many_cells", f"The file has more than {limits.max_cells:,} cells."
+            )
         for append, value in zip(appenders, record, strict=True):
-            if len(shared) < _MAX_SHARED_VALUES:
-                append(shared.setdefault(value, value))
-            else:
-                append(shared.get(value, value))
+            append(share(value))
 
     if bad_total:
         raise DatasetError("inconsistent_rows", bad_rows, bad_total)
     if not rows:
-        raise _error("no_rows", "The file has column names but no rows of data.")
+        raise file_error("no_rows", "The file has column names but no rows of data.")
     if blank_lines:
         message = "Blank lines were skipped."
         warnings.append(_line_warning("blank_lines_skipped", message, blank_lines))
@@ -234,6 +234,19 @@ def _read(source: _Source, delimiter: str, limits: Limits) -> RawTable:
     )
 
 
+def share_strings() -> Callable[[str], str]:
+    """Return a function that gives equal cells one shared string, to save memory."""
+    shared: dict[str, str] = {}
+
+    def share(value: str) -> str:
+        # The limit bounds the cost when most values are different.
+        if len(shared) < _MAX_SHARED_VALUES:
+            return shared.setdefault(value, value)
+        return shared.get(value, value)
+
+    return share
+
+
 def _values(count: int) -> str:
     return "1 value" if count == 1 else f"{count} values"
 
@@ -242,16 +255,19 @@ def _line_warning(code: str, message: str, lines: list[int]) -> DatasetWarning:
     return DatasetWarning(code, message, len(lines), lines=tuple(lines[:MAX_POSITIONS]))
 
 
-def _column_names(
-    header: list[str], line: int, limits: Limits
-) -> tuple[tuple[str, ...], list[DatasetWarning]]:
-    if len(header) > limits.max_columns:
-        raise _error(
+def check_column_count(count: int, location: str, limits: Limits) -> None:
+    if count > limits.max_columns:
+        raise file_error(
             "too_many_columns",
-            f"The file has {len(header):,} columns. The limit is {limits.max_columns:,}.",
-            f"line {line}",
+            f"The file has {count:,} columns. The limit is {limits.max_columns:,}.",
+            location,
         )
 
+
+def column_names(
+    header: list[str], location: str, label_of: Callable[[int], str] = str
+) -> tuple[tuple[str, ...], list[DatasetWarning]]:
+    """Check the names. ``label_of`` turns a position, starting at 1, into what the user sees."""
     # Names that look the same on screen count as duplicates.
     positions: dict[str, list[int]] = {}
     for position, name in enumerate(header, start=1):
@@ -260,8 +276,9 @@ def _column_names(
             positions.setdefault(visible, []).append(position)
     duplicates = [
         Issue(
-            f"line {line}",
-            f"Columns {', '.join(map(str, where))} have the same name. Give each its own name.",
+            location,
+            f"Columns {', '.join(map(label_of, where))} have the same name. "
+            "Give each its own name.",
         )
         for where in positions.values()
         if len(where) > 1
@@ -282,6 +299,8 @@ def _column_names(
         while label in positions:
             label += " (blank)"
         names.append(label)
-        message = f"Column {position} has no name in the file, so it is shown as “{label}”."
+        message = (
+            f"Column {label_of(position)} has no name in the file, so it is shown as “{label}”."
+        )
         warnings.append(DatasetWarning("unnamed_column", message, 1, column=label))
     return tuple(names), warnings

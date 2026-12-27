@@ -57,7 +57,7 @@ describe("dataset explorer", () => {
     mockDatasets();
     renderApp("/datasets");
     expect(await screen.findByText(/No datasets yet/)).toBeVisible();
-    expect(screen.getByText(/CSV, TSV or TXT .* Up to 1 MB, 500 columns and 5,000,000 cells/)).toBeVisible();
+    expect(screen.getByText(/CSV, TSV, TXT or XLSX .* Up to 1 MB, 500 columns and 5,000,000 cells/)).toBeVisible();
   });
 
   it("says that it is loading", async () => {
@@ -186,8 +186,65 @@ describe("upload", () => {
     expect(FakeUpload.last.url).toBe("/api/v1/datasets/upload");
   });
 
+  const sheetRequired = failure("sheet_required", "This workbook has several worksheets.", [
+    { field: "sheet 1", message: "Notes" },
+    { field: "sheet 2", message: "Results (hidden)" },
+  ]);
+
+  it("asks which worksheet to load", async () => {
+    mockDatasets();
+    renderApp("/datasets");
+    const file = csv("trial.XLSX");
+    await choose(file);
+    expect(FakeUpload.last.url).toBe("/api/v1/datasets/upload");
+    FakeUpload.last.respond(422, sheetRequired);
+    const group = await screen.findByRole("group", { name: "Choose a worksheet" });
+    // Choosing is a normal step, not a failure.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(group).getByRole("radio", { name: "Notes" })).toBeChecked();
+    await userEvent.click(within(group).getByRole("radio", { name: "Results (hidden)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Load worksheet" }));
+    expect(FakeUpload.last.url).toBe("/api/v1/datasets/upload?sheet=2");
+    expect(FakeUpload.last.body).toBe(file);
+    FakeUpload.last.respond(201, { ...datasetDetail, format: "xlsx" });
+    expect(await screen.findByRole("heading", { level: 1, name: "trial.csv" })).toBeVisible();
+  });
+
+  it("offers the other worksheets when one cannot be loaded", async () => {
+    mockDatasets();
+    renderApp("/datasets");
+    await choose(csv("trial.xlsx"));
+    FakeUpload.last.respond(422, sheetRequired);
+    await userEvent.click(await screen.findByRole("button", { name: "Load worksheet" }));
+    FakeUpload.last.respond(
+      422,
+      failure("formulas_without_results", "This file could not be loaded.", [
+        { field: "cell B2", message: "This formula has no saved result." },
+      ]),
+    );
+    expect(await screen.findByText("cell B2")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Choose another worksheet" }));
+    expect(screen.getByRole("radio", { name: "Notes" })).toBeChecked();
+
+    // Another file has other worksheets.
+    await userEvent.upload(screen.getByLabelText("Dataset file"), csv("next.xlsx"));
+    expect(FakeUpload.last.url).toBe("/api/v1/datasets/upload");
+    FakeUpload.last.respond(422, failure("empty_file", "This file could not be loaded."));
+    expect(await screen.findByRole("button", { name: "Choose another file" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /worksheet/ })).not.toBeInTheDocument();
+  });
+
+  it("does not send options for text files with a workbook", async () => {
+    mockDatasets();
+    renderApp("/datasets");
+    await userEvent.click(await screen.findByText("Reading options for text files"));
+    await userEvent.selectOptions(screen.getByLabelText("Column separator"), "tab");
+    await choose(csv("trial.xlsx"));
+    expect(FakeUpload.last.url).toBe("/api/v1/datasets/upload");
+  });
+
   it.each([
-    [csv("trial.xlsx"), /Only CSV, TSV and TXT/],
+    [csv("trial.xls"), /Only CSV, TSV, TXT and XLSX/],
     [csv("big.csv", "x".repeat(1_000_001)), /This file is 1 MB. The limit is 1 MB|too large/],
   ])("refuses an unsuitable file before sending it", async (file, message) => {
     mockDatasets();
@@ -246,6 +303,28 @@ describe("dataset page", () => {
     expect(screen.getByText("Line 7")).toBeVisible();
     const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
     expect(within(breadcrumb).getByRole("link", { name: "Dataset Explorer" })).toBeVisible();
+  });
+
+  it("describes a workbook in its own terms", async () => {
+    const workbook = {
+      ...datasetDetail,
+      name: "trial.xlsx",
+      format: "xlsx",
+      encoding: null,
+      delimiter: null,
+      sheet: 2,
+      sheet_name: "Results",
+      warnings: [
+        { code: "merged_cells", message: "Merged.", count: 1, column: null, rows: [], lines: [7] },
+      ],
+    };
+    mockDatasets({ [ONE]: json(workbook) });
+    renderApp("/datasets/d1");
+    expect(await screen.findByText("Results (number 2)")).toBeInTheDocument();
+    expect(screen.queryByText("Text encoding")).not.toBeInTheDocument();
+    expect(screen.queryByText("Column separator")).not.toBeInTheDocument();
+    expect(screen.getByText("Spreadsheet row 7")).toBeVisible();
+    expect(await screen.findByText(/as the workbook stores them/)).toBeVisible();
   });
 
   it("shows cells as they are in the file and marks missing ones", async () => {

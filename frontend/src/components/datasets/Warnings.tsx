@@ -8,15 +8,21 @@ import { formatCount } from "@/utils/format";
 
 const SHOWN = 5;
 
-function positions({ rows, lines, count }: DatasetWarning): string | null {
-  const [unit, listed] = rows.length > 0 ? ["Row", rows] : ["Line", lines];
+function positions({ rows, lines, count }: DatasetWarning, lineUnit: string): string | null {
+  const [unit, listed] = rows.length > 0 ? ["Row", rows] : [lineUnit, lines];
   if (listed.length === 0) return null;
   const more = count - listed.length;
   const numbers = listed.map(formatCount).join(", ");
   return `${unit}${count === 1 ? "" : "s"} ${numbers}${more > 0 ? ` and ${formatCount(more)} more` : ""}`;
 }
 
-export function Warnings({ warnings }: { warnings: DatasetWarning[] }) {
+interface WarningsProps {
+  warnings: DatasetWarning[];
+  /** What a line of the original file is called. Rows are counted from the first row of data. */
+  lineUnit: string;
+}
+
+export function Warnings({ warnings, lineUnit }: WarningsProps) {
   const [all, setAll] = useState(false);
   if (warnings.length === 0) return null;
   const shown = all ? warnings : warnings.slice(0, SHOWN);
@@ -36,7 +42,7 @@ export function Warnings({ warnings }: { warnings: DatasetWarning[] }) {
               {warning.message}
             </p>
             <p className="mt-0.5 text-xs break-words text-muted-foreground tabular-nums">
-              {positions(warning)}
+              {positions(warning, lineUnit)}
             </p>
           </li>
         ))}

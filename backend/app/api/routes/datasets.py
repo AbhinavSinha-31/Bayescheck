@@ -15,7 +15,7 @@ from app.schemas.dataset import (
     DelimiterName,
 )
 from app.schemas.error import ErrorResponse
-from app.services.dataset_service import display_name
+from app.services.dataset_service import ReadingChoices, check_choices, display_name
 
 FILENAME_HEADER = "X-Filename"
 UPLOAD_TYPE = "application/octet-stream"
@@ -44,7 +44,7 @@ NOT_FOUND = _errors(_404="The dataset does not exist")
 @router.post(
     "/upload",
     status_code=201,
-    summary="Upload, check and profile a CSV, TSV or TXT file",
+    summary="Upload, check and profile a CSV, TSV, TXT or XLSX file",
     description=(
         "Send the bytes of the file as the request body. They are stored unchanged. A file that "
         "would have to be repaired is rejected, and the error lists what is wrong and where."
@@ -71,6 +71,15 @@ async def upload_dataset(
     ],
     encoding: Annotated[Encoding | None, Query(description="Detected if left out")] = None,
     delimiter: Annotated[DelimiterName | None, Query(description="Detected if left out")] = None,
+    sheet: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            le=2**31,
+            description="Worksheet of an XLSX workbook, where 1 is the first. Needed only if "
+            "several are visible; the error then lists them.",
+        ),
+    ] = None,
 ) -> DatasetDetail:
     # Browsers let any website send a request without this type. With it, they ask this API for
     # permission first, and only the configured interface gets it.
@@ -80,10 +89,12 @@ async def upload_dataset(
         name = display_name(unquote(x_filename, errors="strict"))
     except UnicodeDecodeError:
         raise InvalidFilenameError("The file name is not valid UTF-8.") from None
+    choices = ReadingChoices(encoding, delimiter, sheet)
+    check_choices(name, choices)
     declared = request.headers.get("content-length", "")
     if declared.isdecimal() and int(declared) > service.max_upload_bytes:
         raise service.too_large()
-    return await service.upload(name, request.stream(), encoding, delimiter)
+    return await service.upload(name, request.stream(), choices)
 
 
 @router.get("", summary="List datasets, newest first")
@@ -102,7 +113,7 @@ def get_dataset(dataset_id: UUID, service: DatasetServiceDep) -> DatasetDetail:
 
 @router.get(
     "/{dataset_id}/preview",
-    summary="Read rows exactly as they are in the file",
+    summary="Read rows as text, without rounding or filling in values",
     responses=NOT_FOUND,
 )
 def preview_dataset(

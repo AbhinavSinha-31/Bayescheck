@@ -16,7 +16,8 @@ import { API_BASE_URL } from "@/utils/config";
 
 const TIMEOUT_MS = 10_000;
 // Opening a large dataset again means reading the whole file, possibly while another is processed.
-const READ_TIMEOUT_MS = 60_000;
+// A workbook at the size limit takes about 20 seconds on a fast computer.
+const READ_TIMEOUT_MS = 3 * 60_000;
 // Sending, waiting for other uploads, checking every row and calculating the profile.
 const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 
@@ -97,6 +98,8 @@ export interface ReadingChoices {
   /** Empty means detect. */
   encoding: "" | "utf-8" | "windows-1252" | "latin-1";
   delimiter: "" | "comma" | "semicolon" | "tab" | "pipe";
+  /** Number of the worksheet, for workbooks only. Empty means the only visible one. */
+  sheet: string;
 }
 
 export interface UploadRequest {

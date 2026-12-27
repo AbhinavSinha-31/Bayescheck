@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.main import create_app
 from app.services import dataset_service
+from app.tests.workbooks import raw, table, text_row
 
 URL = "/api/v1/datasets"
 CSV = b"id,score,when\r\n007, 1.50,2026-01-02\r\n008,NA,2026-01-03\r\n010,4,\r\n"
@@ -63,6 +64,89 @@ def test_upload_describes_the_dataset(client: TestClient) -> None:
         [1, 2, 3],
     )
     assert client.get(f"{URL}/{body['id']}").json() == body
+
+
+def test_workbook_is_uploaded_previewed_profiled_and_deleted(tmp_path: Path) -> None:
+    data = table(["ignored"], [1], Trial=[["id", "score"], ["007", 0.29], ["008", None]])
+    with client_with(tmp_path) as client:
+        body = upload(client, data, "Trial.XLSX", sheet="2").json()
+        assert (body["format"], body["sheet"], body["sheet_name"]) == ("xlsx", 2, "Trial")
+        assert (body["encoding"], body["delimiter"]) == (None, None)
+        assert (body["rows"], body["columns"], body["missing_cells"]) == (2, 2, 1)
+        path = f"{URL}/{body['id']}"
+        assert client.get(path).json() == body
+        preview = client.get(f"{path}/preview").json()
+        assert [row["cells"] for row in preview["rows"]] == [["007", "0.29"], ["008", ""]]
+        assert client.get(f"{path}/profile").json()["columns"][1]["numeric"]["mean"] == 0.29
+        assert (tmp_path / "datasets" / body["id"] / "original").read_bytes() == data
+    # The same worksheet is read again after a restart, even if the limits are lower now.
+    lower = {"max_upload_bytes": 1, "max_cells": 1, "max_columns": 1, "max_expanded_bytes": 1}
+    with client_with(tmp_path, **lower) as client:
+        assert client.get(f"{path}/preview").json() == preview
+        assert client.delete(path).status_code == 204
+        assert client.get(path).status_code == 404
+        assert_nothing_stored(client, tmp_path)
+
+
+def test_worksheet_must_be_chosen(client: TestClient, tmp_path: Path) -> None:
+    data = table(["a"], [1], Second=[["b"], [2]])
+    response = upload(client, data, "a.xlsx")
+    error = response.json()["error"]
+    assert (response.status_code, error["code"]) == (422, "sheet_required")
+    assert error["message"] == "This workbook has several worksheets. Choose the one to load."
+    assert error["details"] == [
+        {"field": "sheet 1", "message": "Sheet"},
+        {"field": "sheet 2", "message": "Second"},
+    ]
+    assert upload(client, data, "a.xlsx", sheet="3").json()["error"]["code"] == "unknown_sheet"
+    for sheet in ("0", "-1", "x", str(2**70)):
+        error = upload(client, data, "a.xlsx", sheet=sheet).json()["error"]
+        assert error["code"] == "validation_error"
+    assert_nothing_stored(client, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("data", "code"),
+    [
+        (CSV, "not_a_workbook"),
+        (b"PK\x03\x04", "malformed_workbook"),
+        (table(["a", "b"], [1, "=A2"]), "formulas_without_results"),
+        (table(["private title"], ["a", "b"]), "unnamed_values"),
+        (raw(text_row(1, "a") + '<row r="2"><c><v>private</v></c></row>'), "malformed_workbook"),
+    ],
+)
+def test_bad_workbook_is_explained_and_leaves_nothing_behind(
+    client: TestClient, tmp_path: Path, data: bytes, code: str
+) -> None:
+    response = upload(client, data, "a.xlsx")
+    assert (response.status_code, response.json()["error"]["code"]) == (422, code)
+    assert "private" not in response.text
+    assert_nothing_stored(client, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("name", "choice", "value"),
+    [
+        ("a.csv", "sheet", "1"),
+        ("a.xlsx", "encoding", "utf-8"),
+        ("a.xlsx", "delimiter", "comma"),
+    ],
+)
+def test_choices_that_do_not_apply_are_refused(
+    client: TestClient, tmp_path: Path, name: str, choice: str, value: str
+) -> None:
+    response = upload(client, CSV, name, **{choice: value})
+    error = response.json()["error"]
+    assert (response.status_code, error["code"]) == (422, "unused_option")
+    assert [detail["field"] for detail in error["details"]] == [choice]
+    assert_nothing_stored(client, tmp_path)
+
+
+def test_expanded_size_limit(tmp_path: Path) -> None:
+    with client_with(tmp_path, max_expanded_bytes=1000) as client:
+        error = upload(client, table(["a"], [1]), "a.xlsx").json()["error"]
+        assert error["code"] == "workbook_too_large"
+        assert upload(client).status_code == 201
 
 
 def test_original_bytes_are_kept(client: TestClient, tmp_path: Path) -> None:
@@ -258,7 +342,9 @@ def test_file_name_is_only_a_label(
         ("x" * 252 + ".csv", 400, "invalid_filename"),
         ("a\nb.csv", 400, "invalid_filename"),
         ("vsc.\u202etxt.csv", 400, "invalid_filename"),
-        ("trial.xlsx", 415, "unsupported_type"),
+        ("trial.xls", 415, "unsupported_type"),
+        ("trial.xlsm", 415, "unsupported_type"),
+        ("trial.xlsb", 415, "unsupported_type"),
         ("trial", 415, "unsupported_type"),
     ],
 )
