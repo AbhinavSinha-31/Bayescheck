@@ -1,15 +1,18 @@
 import { ChevronRight, CircleHelp, Menu } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { SidebarContent } from "@/components/layout/Sidebar";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { cn } from "@/utils/cn";
 import type { PageInfo } from "@/utils/navigation";
 
 export function TopBar({ page }: { page: PageInfo | undefined }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const { pathname } = useLocation();
+  const isChild = page?.child !== undefined && pathname.replace(/\/+$/, "") !== page.path;
 
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-card px-4 sm:px-6">
@@ -32,14 +35,27 @@ export function TopBar({ page }: { page: PageInfo | undefined }) {
 
       <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
         <ol className="flex items-center gap-1.5">
-          <li>
+          <li className={cn(isChild && "hidden sm:block")}>
             <Link to="/" className="text-muted-foreground hover:text-foreground">
               Workspace
             </Link>
           </li>
+          {isChild && (
+            <li className="flex min-w-0 items-center gap-1.5">
+              <ChevronRight
+                aria-hidden
+                className="hidden size-3.5 shrink-0 text-muted-foreground sm:block"
+              />
+              <Link to={page.path} className="truncate text-muted-foreground hover:text-foreground">
+                {page.label}
+              </Link>
+            </li>
+          )}
           <li className="flex min-w-0 items-center gap-1.5" aria-current="page">
             <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate font-medium">{page?.label ?? "Page not found"}</span>
+            <span className="truncate font-medium">
+              {isChild ? page.child : (page?.label ?? "Page not found")}
+            </span>
           </li>
         </ol>
       </nav>

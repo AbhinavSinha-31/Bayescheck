@@ -33,7 +33,7 @@ export function AppShell() {
   useEffect(() => {
     document.title = `${page?.label ?? "Page not found"} · BayesCheck`;
     window.scrollTo(0, 0);
-  }, [page]);
+  }, [page, pathname]);
 
   // When the API comes back, reload what failed while it was away.
   useEffect(() => {

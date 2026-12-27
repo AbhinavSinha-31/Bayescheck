@@ -5,9 +5,9 @@
 BayesCheck is an open-source web application that is being built to help people check statistical
 assumptions, choose suitable tests, run them and interpret the results responsibly.
 
-> **Status: Phase 1 of 10 is complete and Phase 2 is in development.** The API can store and profile
-> datasets on your own computer, but **the interface cannot upload them and no statistical method can
-> be run yet.**
+> **Status: Phase 1 of 10 is complete and Phase 2 is in development.** You can upload, preview and
+> profile datasets when you run BayesCheck on your own computer. The demo does not accept datasets,
+> and **no statistical test can be run yet.**
 
 Demo: <https://bayescheck.netlify.app>. Its API runs on a free server that sleeps when idle, so the
 first visit can take about a minute to connect.
@@ -16,15 +16,13 @@ Despite the name, all currently planned methods are frequentist.
 
 ## What works today
 
-| Phase 1, available now | Planned, not available yet |
+| Available now | Planned, not available yet |
 | --- | --- |
-| API with health, system information and workspace summary | Dataset upload, validation, preview and profiling (Phase 2) |
-| Overview, Documentation and Settings pages | Descriptive statistics and hypothesis tests (Phases 3 and 4) |
-| Live connection status and module availability | Assumption checks and test recommendations (Phases 5 and 6) |
-| Pages that describe each planned module | Diagnostics and reports (Phases 7 and 8) |
+| Upload, validation, preview and column profiles of CSV, TSV and TXT files, on your own computer | Descriptive statistics and hypothesis tests (Phases 3 and 4) |
+| Overview, Documentation and Settings pages | Assumption checks and test recommendations (Phases 5 and 6) |
+| Live connection status and module availability | Diagnostics and reports (Phases 7 and 8) |
 
-The interface shows "0 of 6 available" for modules because none of the planned ones exist yet. The
-[implementation plan](docs/implementation-plan.md) describes every phase.
+The [implementation plan](docs/implementation-plan.md) describes every phase.
 
 ## Technology
 

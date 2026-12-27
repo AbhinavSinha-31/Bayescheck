@@ -24,8 +24,10 @@ export interface PageInfo {
   help: HelpTopic[];
   /** Set for pages that depend on a backend module. Must match an ID the API reports. */
   moduleId?: string;
-  /** What the module will do, shown until it is available. */
+  /** What the module will do. Set until its page exists. */
   planned?: string[];
+  /** Name of the pages one level below this one, such as /datasets/<id>. */
+  child?: string;
 }
 
 export const PAGES: PageInfo[] = [
@@ -52,11 +54,7 @@ export const PAGES: PageInfo[] = [
     icon: Table2,
     moduleId: "datasets",
     description: "Upload a dataset and inspect its structure and quality.",
-    planned: [
-      "Upload CSV, XLSX and Parquet files, with checks for size, encoding, duplicate columns and malformed rows",
-      "Browse rows with sorting, search and visible missing-value markers",
-      "Profile each column: centre, spread, quartiles, skewness, kurtosis, cardinality",
-    ],
+    child: "Dataset",
     help: [
       {
         question: "Why look at the data before testing?",
@@ -67,6 +65,21 @@ export const PAGES: PageInfo[] = [
         question: "Will missing values be filled in?",
         answer:
           "No. BayesCheck will never replace a missing value silently. You will choose how to handle them, and the choice will be recorded with the result.",
+      },
+      {
+        question: "Why was my file rejected?",
+        answer:
+          "BayesCheck does not repair files, because a repair can move or change values without anyone noticing. The message lists the lines to correct in the original file.",
+      },
+      {
+        question: "Why is a column of numbers shown as text?",
+        answer:
+          "At least one value cannot be used as a number without changing it, such as an ID that starts with 0 or a whole number that is too large to be exact. The warnings on the dataset page say which rows.",
+      },
+      {
+        question: "Where are my files stored?",
+        answer:
+          "On the computer that runs the API, unchanged and not encrypted, until you delete them.",
       },
     ],
   },
@@ -205,5 +218,8 @@ export const PAGES: PageInfo[] = [
 
 export function findPage(pathname: string): PageInfo | undefined {
   const normalised = pathname.replace(/\/+$/, "") || "/";
-  return PAGES.find((page) => page.path === normalised);
+  const parent = normalised.slice(0, normalised.lastIndexOf("/"));
+  return PAGES.find(
+    (page) => page.path === normalised || (page.child !== undefined && page.path === parent),
+  );
 }

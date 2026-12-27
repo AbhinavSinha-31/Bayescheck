@@ -230,7 +230,13 @@ function WorkspaceState() {
           rows={data.recent_datasets.map((d) => ({
             id: d.id,
             cells: [
-              d.name,
+              <Link
+                key="name"
+                to={`/datasets/${d.id}`}
+                className="font-medium text-accent-foreground hover:underline"
+              >
+                {d.name}
+              </Link>,
               formatCount(d.rows),
               formatCount(d.columns),
               formatDateTime(d.uploaded_at, timeZone),

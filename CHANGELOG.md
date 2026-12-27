@@ -15,6 +15,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Deployment instructions for Netlify and Render.
 - Dataset API for local use: upload, list, preview, profile and delete CSV, TSV and TXT files. It is
   off in production by default. The database is upgraded to schema version 2.
+- Dataset Explorer: upload with progress and explained errors, a preview that shows cells as they are
+  in the file, column profiles, missing values, and deletion with confirmation.
 
 ### Fixed
 

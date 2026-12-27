@@ -62,12 +62,15 @@ The dataset endpoints do not exist when `BAYESCHECK_ENVIRONMENT=production`, unl
 - `utils/navigation.ts` is the single definition of pages, labels and help text.
 - When the API cannot be reached, the interface shows an error instead of zeros, and reloads when
   the connection returns.
+- The dataset pages ask for datasets only if `system/info` says that the module is available.
+  Otherwise they explain that datasets are turned off on this server.
+- Uploads use `XMLHttpRequest`, because `fetch` cannot report how much has been sent.
 - Components in `components/ui` follow shadcn/ui conventions, and `components.json` is configured so
   that its command-line tool can add more.
 
 ## Dataset processing (Phase 2, in development)
 
-The interface does not use this yet. `backend/app/datasets` contains pure functions:
+`backend/app/datasets` contains pure functions:
 
 | Module | Responsibility |
 | --- | --- |
