@@ -18,7 +18,11 @@ export class ApiError extends Error {
 }
 
 const unreachable = () =>
-  new ApiError("The BayesCheck API is not responding. Check that it is running.", "unreachable");
+  new ApiError(
+    "The BayesCheck API is not responding. If it was idle, it can take about a minute to start. " +
+      "The connection is checked again automatically.",
+    "unreachable",
+  );
 
 async function get<T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal): Promise<T> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS);

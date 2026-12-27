@@ -92,7 +92,7 @@ Later packages are created in the phase that fills them; there are no empty stub
 | **Silent handling of missing data** would undermine every result. | Each request must name a missing-value policy, and each result reports how many rows were excluded. |
 | **Pressure to over-interpret p-values.** | Interpretation text comes from reviewed templates with tests that ban words such as "proves". |
 | **PDF export** often needs system libraries that are awkward on Windows. | Phase 8: prefer a pure-Python generator, decided with a small trial first. |
-| **No user accounts.** Anyone who can reach the port can use the API. | Local use only, bound to 127.0.0.1. Stated in SECURITY.md. |
+| **No user accounts.** Anyone who can reach the port can use the API. | Bound to 127.0.0.1 by default. A public deployment is acceptable only while no user data is stored; Phase 2 must not go public without isolation, limits and lasting storage. Stated in SECURITY.md. |
 
 ## 7. Phases
 

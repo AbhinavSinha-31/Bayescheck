@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { emptySummary, json, mockApi, networkFailure, renderApp } from "@/test/helpers";
+import { DEFAULT_PREFERENCES } from "@/types/preferences";
 import { PAGES } from "@/utils/navigation";
 
 const metric = (label: string) => screen.getByText(label).nextElementSibling;
@@ -94,6 +95,28 @@ describe("overview", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Check again" }));
     expect(await screen.findByText("No datasets yet.")).toBeVisible();
     expect(screen.getByText("Connected")).toBeVisible();
+  });
+
+  it("recovers by itself when a sleeping API wakes up", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockApi({
+        "/api/v1/health": networkFailure,
+        "/api/v1/system/info": networkFailure,
+        "/api/v1/workspace/summary": networkFailure,
+      });
+      renderApp();
+      expect((await screen.findAllByText(/can take about a minute to start/))[0]).toBeVisible();
+      expect(screen.getByText("Unknown")).toBeVisible();
+
+      mockApi();
+      await vi.advanceTimersByTimeAsync(DEFAULT_PREFERENCES.checkInterval * 1000);
+      expect(await screen.findByText("Connected")).toBeVisible();
+      expect(await screen.findByText("1 of 2 available")).toBeVisible();
+      expect(await screen.findByText("No datasets yet.")).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("separates a server fault from an unreachable API", async () => {

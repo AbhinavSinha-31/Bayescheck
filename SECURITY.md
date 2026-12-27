@@ -2,18 +2,48 @@
 
 ## Reporting a vulnerability
 
-Do not open a public issue. Use **Report a vulnerability** on the repository's Security tab.
+Do not open a public issue. Use **Report a vulnerability** on the repository's
+[Security tab](https://github.com/AbhinavSinha-31/Bayescheck/security). Include the steps to
+reproduce the problem and its possible effect. Do not include private data.
 (Maintainers: enable private vulnerability reporting in the repository settings.)
 
-Only the latest release is supported.
+Only the latest version on `main` is supported.
 
-## Current limits
+## Current limits (Phase 1)
 
-- **Local use only.** There are no accounts or access control. Anyone who can reach the port can use
-  the API. Keep it bound to `127.0.0.1`, which is the default.
-- **Metadata is stored unencrypted** in `BAYESCHECK_DATA_DIR`. Delete that folder to remove it.
-- **Logs** contain the method, path, status and duration of requests, but not query strings or
-  bodies. The development server's own access log does include query strings; add `--no-access-log`
-  to turn it off.
-- **File upload does not exist yet.** Its safeguards are listed in the implementation plan and must
-  be in place before it ships.
+- **No accounts or access control.** Anyone who can reach the API can use every endpoint.
+- **No separation between users.** Everyone who uses the same API shares one workspace.
+- **No dataset upload.** No endpoint accepts or stores user data, so there is no persistent dataset
+  storage either.
+- **No rate limiting.** A public deployment relies on its hosting provider for protection against
+  excessive traffic.
+- **Metadata is stored unencrypted** in a SQLite file in `BAYESCHECK_DATA_DIR`. In Phase 1 its
+  tables stay empty. Delete that folder to remove it.
+
+## Running it locally
+
+The development server listens on `127.0.0.1` by default, so other computers cannot reach it. Keep
+it that way unless you mean to share it.
+
+## Public deployment
+
+Phase 1 can be deployed publicly because it holds no user data. In a public deployment:
+
+- These are visible to everyone: health, workspace summary, the API reference at `/api/docs`, and
+  the Python and package versions at `/api/v1/system/info`.
+- Allow only your interface's address in `BAYESCHECK_CORS_ORIGINS`. This limits which websites can
+  read responses in a browser. It is not access control, and other programs can still call the API.
+- Do not put secrets in `VITE_` variables. They are part of the public JavaScript.
+
+**Do not deploy Phase 2 publicly without further work.** Before uploads are offered on a public
+server, the project needs separation between users, limits on size and request rate, and lasting
+storage. Safeguards for uploaded files are listed in the
+[implementation plan](docs/implementation-plan.md).
+
+## Logs and errors
+
+- The application logs the method, path, status and duration of requests, but not query strings or
+  bodies. Uvicorn's own access log does include query strings and client addresses; add
+  `--no-access-log` to turn it off. Hosting providers may keep their own logs.
+- Error responses do not repeat submitted values or reveal internal details. They include a request
+  ID that matches the server log.
