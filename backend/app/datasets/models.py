@@ -76,3 +76,74 @@ class ColumnType:
     missing_markers: dict[str, int]
     distinct: int
     warnings: tuple[DatasetWarning, ...]
+
+
+@dataclass(frozen=True)
+class NumericProfile:
+    """``None`` means undefined; ``ColumnProfile.unavailable`` says why."""
+
+    mean: float | None
+    std: float | None
+    min: float
+    q1: float
+    median: float
+    q3: float
+    max: float
+    skewness: float | None
+    kurtosis: float | None
+    zeros: int
+    negatives: int
+
+
+@dataclass(frozen=True)
+class BooleanProfile:
+    true_count: int
+    true_percent: float
+    false_count: int
+    false_percent: float
+
+
+@dataclass(frozen=True)
+class DatetimeProfile:
+    # The text from the file, so that no time zone or precision is lost.
+    earliest: str
+    latest: str
+    range_seconds: float
+
+
+@dataclass(frozen=True)
+class CategoryCount:
+    value: str
+    count: int
+    percent: float
+
+
+@dataclass(frozen=True)
+class CategoricalProfile:
+    top: tuple[CategoryCount, ...]
+    other_values: int
+    other_count: int
+
+
+@dataclass(frozen=True)
+class TextProfile:
+    shortest: int
+    longest: int
+
+
+@dataclass(frozen=True)
+class ColumnProfile:
+    """Percentages of missing values refer to all rows; other percentages to values present."""
+
+    name: str
+    kind: ColumnKind
+    count: int
+    missing: int
+    missing_percent: float
+    distinct: int
+    unavailable: dict[str, str]
+    numeric: NumericProfile | None = None
+    boolean: BooleanProfile | None = None
+    datetime: DatetimeProfile | None = None
+    categorical: CategoricalProfile | None = None
+    text: TextProfile | None = None

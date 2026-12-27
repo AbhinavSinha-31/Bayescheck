@@ -6,6 +6,7 @@ httpx2
 hypothesis
 mkdocs>=1.6,<2
 mypy
+pandas-stubs
 pre-commit
 pytest
 pytest-cov
