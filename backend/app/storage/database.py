@@ -10,9 +10,9 @@ from pathlib import Path
 
 from app.core.exceptions import StorageUnavailableError
 
-SCHEMA_VERSION = 1
-
-_SCHEMA = """
+# Each entry upgrades a database by one version. Released entries must never change.
+_MIGRATIONS = (
+    """
 CREATE TABLE datasets (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -29,7 +29,21 @@ CREATE TABLE analyses (
     status TEXT NOT NULL CHECK (status IN ('pending', 'completed', 'failed')),
     created_at TEXT NOT NULL
 );
-"""
+""",
+    """
+CREATE TABLE dataset_files (
+    dataset_id TEXT PRIMARY KEY REFERENCES datasets (id) ON DELETE CASCADE,
+    format TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+    sha256 TEXT NOT NULL,
+    encoding TEXT NOT NULL,
+    delimiter TEXT,
+    sheet INTEGER,
+    warnings_json TEXT NOT NULL
+);
+""",
+)
+SCHEMA_VERSION = len(_MIGRATIONS)
 
 
 class Database:
@@ -42,14 +56,14 @@ class Database:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             if version == SCHEMA_VERSION:
                 return
-            if version != 0:
+            if not 0 <= version < SCHEMA_VERSION:
                 raise StorageUnavailableError(
                     f"The workspace database has schema version {version}, but this release "
                     f"needs version {SCHEMA_VERSION}."
                 )
-            connection.executescript(
-                f"BEGIN;{_SCHEMA}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
-            )
+            # One transaction: a failure leaves the database at its previous version.
+            steps = "".join(_MIGRATIONS[version:])
+            connection.executescript(f"BEGIN;{steps}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -60,6 +74,7 @@ class Database:
             raise StorageUnavailableError("The workspace database cannot be opened.") from exc
         connection.row_factory = sqlite3.Row
         try:
+            connection.execute("PRAGMA foreign_keys = ON")
             with connection:
                 yield connection
         except sqlite3.Error as exc:

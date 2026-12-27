@@ -10,7 +10,8 @@ BayesCheck has a FastAPI backend and a React interface. The backend performs eve
 | `core` | Configuration, errors, logging, module registry |
 | `schemas` | Request and response models |
 | `services` | Combine storage and statistics |
-| `storage` | SQLite metadata, never data values |
+| `datasets` | Pure functions that read, classify and profile files |
+| `storage` | SQLite metadata, never data values, and the files of each dataset |
 
 `create_app(settings)` builds the application, so each test gets its own instance and folder.
 
@@ -38,13 +39,22 @@ Every error has the same form:
 The request ID is also in the `X-Request-ID` header and the server log. Submitted values are not
 repeated in errors, because they may be private.
 
-### Endpoints in Phase 1
+### Endpoints
 
 | Endpoint | Returns |
 | --- | --- |
 | `GET /api/v1/health` | 200 if the metadata store can be read, otherwise 503 |
 | `GET /api/v1/system/info` | Software versions and module availability |
 | `GET /api/v1/workspace/summary` | Datasets, analysis counts and recent items |
+| `POST /api/v1/datasets/upload` | Stores, checks and profiles the file in the request body |
+| `GET /api/v1/datasets` | Datasets, newest first, and the limits for uploads |
+| `GET /api/v1/datasets/{id}` | One dataset and its warnings |
+| `GET /api/v1/datasets/{id}/preview` | Rows as they are in the file |
+| `GET /api/v1/datasets/{id}/profile` | Statistics of each column |
+| `DELETE /api/v1/datasets/{id}` | Nothing; removes the dataset and its files |
+
+The dataset endpoints do not exist when `BAYESCHECK_ENVIRONMENT=production`, unless
+`BAYESCHECK_ENABLE_DATASETS=true`.
 
 ## Interface
 
@@ -57,13 +67,34 @@ repeated in errors, because they may be private.
 
 ## Dataset processing (Phase 2, in development)
 
-No endpoint uses this code yet. `backend/app/datasets` contains pure functions:
+The interface does not use this yet. `backend/app/datasets` contains pure functions:
 
 | Module | Responsibility |
 | --- | --- |
 | `parsing` | Read a delimited file into unmodified text cells, or explain why it is rejected |
 | `inference` | Decide what each column contains, without changing a cell |
 | `profiling` | Calculate column statistics with pandas; undefined results carry a reason |
+
+### Storage
+
+```text
+<data directory>/
+  bayescheck.db
+  staging/<random id>/     unfinished uploads; emptied at every start
+  datasets/<dataset id>/
+    original               the uploaded bytes, unchanged
+    profile.json           column statistics
+```
+
+An upload is received, checked and profiled in `staging`, then moved into `datasets` as a whole and
+recorded in the database. If any step fails, its files are removed. Deleting moves the folder back to
+`staging` first, so a crash cannot leave files of a dataset that seems to be deleted.
+
+The preview reads the original file again and compares its checksum. The table used last stays in
+memory. Run only one API process for each data directory.
+
+`storage/database.py` upgrades an older database at startup, in one transaction. Earlier releases
+refuse to open an upgraded database.
 
 ### Memory use
 

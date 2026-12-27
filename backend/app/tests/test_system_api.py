@@ -27,18 +27,18 @@ def test_system_info_reports_installed_versions(client: TestClient) -> None:
     assert set(body["packages"]) == {"numpy", "pandas", "scipy", "statsmodels", "scikit-learn"}
 
 
-def test_no_analysis_module_is_advertised_yet(client: TestClient) -> None:
+def test_only_datasets_are_advertised(client: TestClient) -> None:
     modules = client.get("/api/v1/system/info").json()["modules"]
     assert [m["id"] for m in modules] == [m.id for m in MODULES]
-    assert not any(m["available"] for m in modules)
+    assert [m["id"] for m in modules if m["available"]] == ["datasets"]
 
 
 def test_module_becomes_available_when_its_route_is_served(app: FastAPI) -> None:
-    @app.post("/api/v1/datasets/upload")
-    def upload() -> None: ...
+    @app.post("/api/v1/analysis/descriptive")
+    def describe() -> None: ...
 
     available = {m.id for m in module_statuses(app) if m.available}
-    assert available == {"datasets"}
+    assert available == {"datasets", "analysis"}
 
 
 def test_openapi_document_is_served(client: TestClient) -> None:

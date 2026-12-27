@@ -5,8 +5,9 @@
 BayesCheck is an open-source web application that is being built to help people check statistical
 assumptions, choose suitable tests, run them and interpret the results responsibly.
 
-> **Status: Phase 1 of 10.** The foundation works. **Datasets cannot be uploaded and no statistical
-> method can be run yet.**
+> **Status: Phase 1 of 10 is complete and Phase 2 is in development.** The API can store and profile
+> datasets on your own computer, but **the interface cannot upload them and no statistical method can
+> be run yet.**
 
 Demo: <https://bayescheck.netlify.app>. Its API runs on a free server that sleeps when idle, so the
 first visit can take about a minute to connect.
@@ -84,6 +85,12 @@ loads its viewer from a public CDN, so it needs an internet connection.
 | `BAYESCHECK_ENVIRONMENT` | `development` | `development`, `test` or `production`; shown in Settings |
 | `BAYESCHECK_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `BAYESCHECK_CORS_ORIGINS` | local port 5173 | JSON list of allowed browser origins |
+| `BAYESCHECK_ENABLE_DATASETS` | on, but off in production | Whether the dataset API exists. Read [SECURITY.md](SECURITY.md) before turning it on in production |
+| `BAYESCHECK_ALLOWED_HOSTS` | this computer | JSON list of host names the dataset API answers to |
+| `BAYESCHECK_MAX_UPLOAD_BYTES` | `50000000` | Largest file |
+| `BAYESCHECK_MAX_CELLS` | `5000000` | Most cells in a file |
+| `BAYESCHECK_MAX_COLUMNS` | `500` | Most columns in a file |
+| `BAYESCHECK_MAX_STORAGE_BYTES` | `1000000000` | Most space for all datasets |
 | `VITE_API_BASE_URL` | empty | Address of the API if it has a different origin, without `/api/v1` |
 | `VITE_GITHUB_URL` | empty | Repository link shown in the sidebar; must start with `https://` |
 

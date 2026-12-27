@@ -32,7 +32,7 @@ test("every navigation link opens its page", async ({ page }) => {
 test("navigation labels are not cut off", async ({ page }) => {
   await page.goto("/");
   const nav = await openNavigation(page);
-  await expect(nav.getByText("Phase 2")).toBeVisible();
+  await expect(nav.getByText("Phase 3")).toBeVisible();
   const clipped = await nav
     .locator("a > span")
     .evaluateAll((spans) => spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent));

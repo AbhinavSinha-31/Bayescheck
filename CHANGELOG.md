@@ -13,6 +13,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Unit, API, interface and end-to-end tests, including automated accessibility checks.
 - Continuous integration and contributor documentation.
 - Deployment instructions for Netlify and Render.
+- Dataset API for local use: upload, list, preview, profile and delete CSV, TSV and TXT files. It is
+  off in production by default. The database is upgraded to schema version 2.
 
 ### Fixed
 

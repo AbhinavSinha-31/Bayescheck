@@ -16,14 +16,58 @@ class AppError(Exception):
     status_code = 400
     code = "bad_request"
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, details: list[ErrorDetail] | None = None) -> None:
         super().__init__(message)
         self.message = message
+        self.details = details
 
 
 class StorageUnavailableError(AppError):
     status_code = 503
     code = "storage_unavailable"
+
+
+class HostNotAllowedError(AppError):
+    status_code = 403
+    code = "host_not_allowed"
+
+
+class InvalidFilenameError(AppError):
+    code = "invalid_filename"
+
+
+class UploadInterruptedError(AppError):
+    code = "upload_interrupted"
+
+
+class DatasetNotFoundError(AppError):
+    status_code = 404
+    code = "dataset_not_found"
+
+
+class StorageFullError(AppError):
+    status_code = 409
+    code = "storage_full"
+
+
+class UploadTooLargeError(AppError):
+    status_code = 413
+    code = "too_large"
+
+
+class UnsupportedTypeError(AppError):
+    status_code = 415
+    code = "unsupported_type"
+
+
+class DatasetRejectedError(AppError):
+    """The file cannot be read. The code is the reason, so a client can offer a remedy."""
+
+    status_code = 422
+
+    def __init__(self, code: str, message: str, details: list[ErrorDetail]) -> None:
+        super().__init__(message, details)
+        self.code = code
 
 
 def error_response(
@@ -47,7 +91,9 @@ def _request_id(request: Request) -> str | None:
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
-        return error_response(exc.status_code, exc.code, exc.message, _request_id(request))
+        return error_response(
+            exc.status_code, exc.code, exc.message, _request_id(request), exc.details
+        )
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation(request: Request, exc: RequestValidationError) -> JSONResponse:
