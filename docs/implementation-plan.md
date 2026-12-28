@@ -2,7 +2,7 @@
 
 ## 1. Starting point
 
-The working directory was empty: no existing project, no repository and nothing to migrate.
+When this plan was written, the working directory was empty: no existing project, no repository and nothing to migrate.
 Everything here is new, so the "architectural issues" below are issues in the specification, not
 in existing code.
 
@@ -38,8 +38,8 @@ React interface --JSON over /api/v1--> FastAPI routes --> Services --> Pure stat
 
 ```text
 /                  Overview               live in Phase 1
-/datasets          Dataset Explorer       Phase 2
-  /datasets/:id      Summary, Preview, Columns, Charts
+/datasets          Dataset Explorer       live in Phase 2
+  /datasets/:id      Summary, Preview, Columns, Missing values
 /analysis          Statistical Analysis   Phases 3 and 4
   /analysis/new      Category, method, variables, parameters
   /analysis/:id      Result, interpretation, limitations
@@ -65,7 +65,8 @@ backend/
     core/              config, exceptions, logging, module registry
     schemas/           Pydantic request and response models
     services/          orchestration
-    storage/           SQLite metadata store
+    datasets/          reading, type detection and profiles
+    storage/           SQLite metadata store and dataset files
     statistics/        Phases 3-4
     assumptions/       Phase 5
     diagnostics/       Phase 7
@@ -87,19 +88,19 @@ Later packages are created in the phase that fills them; there are no empty stub
 | **SciPy result details change between versions** (Anderson-Darling's p-value and critical-value interface has been in transition). | Pin exact versions, wrap each SciPy call in one function, and record package versions in every report. |
 | **Python 3.11 support limits the numerical stack.** Newer NumPy releases have dropped 3.11. | One lock file, resolved for 3.11 and used on every supported version. |
 | **TypeScript 7 is not yet supported by typescript-eslint.** | Stay on TypeScript 6 until it is. |
-| **Untrusted files**: zip bombs in XLSX, huge Parquet expansions, encoding tricks. | Phase 2: size limit while streaming, limit on expanded size and cell count, content sniffing, generated identifiers. |
+| **Untrusted files**: zip bombs and hostile XML in XLSX, encoding tricks. | Done in Phase 2: size limit while streaming, limit on expanded size and cell count, no XML entities, generated identifiers. |
 | **Memory**: pandas needs several times the file size. | Limit uploads, page the preview on the server, sample points for charts and say when sampling happened. |
 | **Silent handling of missing data** would undermine every result. | Each request must name a missing-value policy, and each result reports how many rows were excluded. |
 | **Pressure to over-interpret p-values.** | Interpretation text comes from reviewed templates with tests that ban words such as "proves". |
 | **PDF export** often needs system libraries that are awkward on Windows. | Phase 8: prefer a pure-Python generator, decided with a small trial first. |
-| **No user accounts.** Anyone who can reach the port can use the API. | Bound to 127.0.0.1 by default. A public deployment is acceptable only while no user data is stored; Phase 2 must not go public without isolation, limits and lasting storage. Stated in SECURITY.md. |
+| **No user accounts.** Anyone who can reach the port can use the API. | Bound to 127.0.0.1 by default. A public deployment is acceptable only while no user data is stored; datasets must not go public without isolation, limits and lasting storage, so they are off in production. Stated in SECURITY.md. |
 
 ## 7. Phases
 
 | Phase | Delivers | Done when |
 | --- | --- | --- |
 | **1. Foundation** | API skeleton, metadata store, interface shell, Overview, Documentation, Settings, CI | All checks pass and the interface shows live API state |
-| 2. Datasets | Upload, validation, preview, profiling | Malformed files give clear errors; profile matches pandas |
+| **2. Datasets** | Upload, validation, preview and profiling of CSV, TSV and XLSX files, for local use | Malformed files give clear errors; profile matches pandas |
 | 3. Descriptive | Descriptive statistics, distributions, charts | Values match reference results |
 | 4. Hypothesis tests | Tests, correlation, regression, effect sizes, intervals | Every method checked against SciPy or Statsmodels |
 | 5. Assumptions | Normality, variance, independence | Each check carries its limitations |
@@ -108,5 +109,8 @@ Later packages are created in the phase that fills them; there are no empty stub
 | 8. Reports | HTML, JSON, PDF | A JSON report can be re-run to the same numbers |
 | 9. Hardening | Security, performance, accessibility | Limits documented and tested |
 | 10. Release | Full documentation, first tagged release | A new developer can install it from the README |
+
+Phases 1 and 2 are complete. Parquet files, and sorting or searching the preview, were considered for
+Phase 2 and left out. They belong to no phase at present. Charts of the data are part of Phase 3.
 
 Correlation and regression are not named in the original roadmap; they are placed in Phase 4.

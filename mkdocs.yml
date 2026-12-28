@@ -4,6 +4,7 @@ theme:
   name: readthedocs
 nav:
   - Home: index.md
+  - File formats: file-formats.md
   - Architecture: architecture.md
   - Statistical methodology: methodology.md
   - Implementation plan: implementation-plan.md

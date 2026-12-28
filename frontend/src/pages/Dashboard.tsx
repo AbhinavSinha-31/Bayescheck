@@ -11,7 +11,7 @@ import { useSystemInfo, useWorkspaceSummary } from "@/hooks/useApi";
 import { usePreferences } from "@/hooks/usePreferences";
 import type { Dataset, WorkspaceSummary } from "@/types/api";
 import { formatCount, formatDateTime } from "@/utils/format";
-import { findPage } from "@/utils/navigation";
+import { findPage, whyUnavailable } from "@/utils/navigation";
 
 const statusTones: Record<string, Tone> = {
   ready: "success",
@@ -161,7 +161,7 @@ function QuickActions() {
                 <Icon aria-hidden className="size-4 text-muted-foreground" />
                 <span className="flex-1 font-medium">{label}</span>
                 {module && !module.available ? (
-                  <Badge>Coming in phase {module.phase}</Badge>
+                  <Badge>{whyUnavailable(module)}</Badge>
                 ) : (
                   <ArrowRight aria-hidden className="size-4 text-muted-foreground" />
                 )}
@@ -230,7 +230,13 @@ function WorkspaceState() {
           rows={data.recent_datasets.map((d) => ({
             id: d.id,
             cells: [
-              d.name,
+              <Link
+                key="name"
+                to={`/datasets/${d.id}`}
+                className="font-medium text-accent-foreground hover:underline"
+              >
+                {d.name}
+              </Link>,
               formatCount(d.rows),
               formatCount(d.columns),
               formatDateTime(d.uploaded_at, timeZone),

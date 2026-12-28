@@ -11,6 +11,11 @@ import { PAGES } from "@/utils/navigation";
 // Loaded on demand: it is the only page that needs the form libraries.
 const Settings = lazy(() => import("@/pages/Settings").then((m) => ({ default: m.Settings })));
 
+const Datasets = lazy(() => import("@/pages/Datasets").then((m) => ({ default: m.Datasets })));
+const DatasetPage = lazy(() =>
+  import("@/pages/DatasetPage").then((m) => ({ default: m.DatasetPage })),
+);
+
 export function App() {
   return (
     <Routes>
@@ -18,7 +23,9 @@ export function App() {
         <Route index element={<Dashboard />} />
         <Route path="documentation" element={<Documentation />} />
         <Route path="settings" element={<Settings />} />
-        {PAGES.filter((page) => page.moduleId).map((page) => (
+        <Route path="datasets" element={<Datasets />} />
+        <Route path="datasets/:id" element={<DatasetPage />} />
+        {PAGES.filter((page) => page.planned).map((page) => (
           <Route key={page.path} path={page.path} element={<PlannedModule page={page} />} />
         ))}
         <Route path="*" element={<NotFound />} />

@@ -12,7 +12,11 @@ from app.storage.database import Database
 
 @pytest.fixture
 def app(tmp_path: Path) -> FastAPI:
-    return create_app(Settings(_env_file=None, environment="test", data_dir=tmp_path))
+    return create_app(
+        Settings(
+            _env_file=None, environment="test", data_dir=tmp_path, allowed_hosts=["testserver"]
+        )
+    )
 
 
 @pytest.fixture

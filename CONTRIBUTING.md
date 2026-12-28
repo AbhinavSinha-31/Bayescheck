@@ -31,6 +31,9 @@ npx playwright install chromium
 npm test
 ```
 
+The workbooks in `backend/app/tests/excel_files` were saved by Microsoft Excel. Do not recreate them
+with another program, and remove personal details from the file properties of any you add.
+
 ## Statistical code
 
 - Compute in the backend only.

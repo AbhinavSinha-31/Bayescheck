@@ -5,8 +5,9 @@
 BayesCheck is an open-source web application that is being built to help people check statistical
 assumptions, choose suitable tests, run them and interpret the results responsibly.
 
-> **Status: Phase 1 of 10.** The foundation works. **Datasets cannot be uploaded and no statistical
-> method can be run yet.**
+> **Status: Phases 1 and 2 of 10 are complete.** You can upload, preview and profile datasets when
+> you run BayesCheck on your own computer. The demo does not accept datasets, and **no statistical
+> test can be run yet.**
 
 Demo: <https://bayescheck.netlify.app>. Its API runs on a free server that sleeps when idle, so the
 first visit can take about a minute to connect.
@@ -15,14 +16,15 @@ Despite the name, all currently planned methods are frequentist.
 
 ## What works today
 
-| Phase 1, available now | Planned, not available yet |
+| Available now | Planned, not available yet |
 | --- | --- |
-| API with health, system information and workspace summary | Dataset upload, validation, preview and profiling (Phase 2) |
-| Overview, Documentation and Settings pages | Descriptive statistics and hypothesis tests (Phases 3 and 4) |
-| Live connection status and module availability | Assumption checks and test recommendations (Phases 5 and 6) |
-| Pages that describe each planned module | Diagnostics and reports (Phases 7 and 8) |
+| Upload, validation, preview and column profiles of CSV, TSV, TXT and XLSX files, on your own computer | Descriptive statistics and hypothesis tests (Phases 3 and 4) |
+| Overview, Documentation and Settings pages | Assumption checks and test recommendations (Phases 5 and 6) |
+| Live connection status and module availability | Diagnostics and reports (Phases 7 and 8) |
 
-The interface shows "0 of 6 available" for modules because none of the planned ones exist yet. The
+Column profiles contain counts, missing and distinct values, and for numbers the mean, standard
+deviation, quartiles, skewness and kurtosis. [File formats](docs/file-formats.md) explains what is
+read, what is refused and which version of Excel was tested. The
 [implementation plan](docs/implementation-plan.md) describes every phase.
 
 ## Technology
@@ -31,16 +33,17 @@ The interface shows "0 of 6 available" for modules because none of the planned o
 | --- | --- |
 | Interface | TypeScript, React, Vite, Tailwind CSS, TanStack Query, Zod |
 | API | Python, FastAPI, Pydantic, Uvicorn |
-| Storage | SQLite, for workspace metadata only |
+| Files and profiles | pandas, openpyxl, defusedxml |
+| Storage | SQLite for metadata, and a local folder for uploaded files |
 | Tests | pytest, Vitest, Playwright |
 
-NumPy, pandas, SciPy, Statsmodels and scikit-learn are installed for later phases. Phase 1 only
-reports their versions.
+SciPy, Statsmodels and scikit-learn are installed for later phases. So far, BayesCheck only reports
+their versions.
 
 ## Architecture
 
 ```text
-Browser ── interface (static files) ── /api/v1 requests ──> FastAPI ──> SQLite
+Browser ── interface (static files) ── /api/v1 requests ──> FastAPI ──> SQLite and local files
 ```
 
 - `backend/` holds the API. `create_app` in `backend/app/main.py` builds the application.
@@ -76,14 +79,46 @@ npm run dev
 Open <http://localhost:5173>. The API reference is at <http://localhost:5173/api/docs>; that page
 loads its viewer from a public CDN, so it needs an internet connection.
 
+To try it, open **Dataset Explorer** and drop in a CSV, TSV, TXT or XLSX file. The file is stored
+unchanged in `backend/.bayescheck` until you delete the dataset.
+
+An update may upgrade the database in that folder when the API starts. An older version of
+BayesCheck cannot open it afterwards, so copy the folder first if you may want to go back.
+
+### Run the tests
+
+```bash
+pytest                           # in the main folder, with the Python environment active
+npm test --prefix frontend
+```
+
+The end-to-end tests start their own servers and use temporary folders. With the Python environment
+active and the frontend packages installed:
+
+```bash
+cd tests/e2e
+npm ci
+npx playwright install chromium
+npm test
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) lists every check that CI runs.
+
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `BAYESCHECK_DATA_DIR` | `.bayescheck` | Where workspace metadata is stored |
+| `BAYESCHECK_DATA_DIR` | `.bayescheck` | Folder for the database and uploaded files |
 | `BAYESCHECK_ENVIRONMENT` | `development` | `development`, `test` or `production`; shown in Settings |
 | `BAYESCHECK_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `BAYESCHECK_CORS_ORIGINS` | local port 5173 | JSON list of allowed browser origins |
+| `BAYESCHECK_ENABLE_DATASETS` | on, but off in production | Whether the dataset API exists. Read [SECURITY.md](SECURITY.md) before turning it on in production |
+| `BAYESCHECK_ALLOWED_HOSTS` | this computer | JSON list of host names the dataset API answers to |
+| `BAYESCHECK_MAX_UPLOAD_BYTES` | `50000000` | Largest file |
+| `BAYESCHECK_MAX_CELLS` | `5000000` | Most cells in a file |
+| `BAYESCHECK_MAX_COLUMNS` | `500` | Most columns in a file |
+| `BAYESCHECK_MAX_EXPANDED_BYTES` | `200000000` | Largest size of an XLSX workbook once it is decompressed |
+| `BAYESCHECK_MAX_STORAGE_BYTES` | `1000000000` | Most space for all datasets |
 | `VITE_API_BASE_URL` | empty | Address of the API if it has a different origin, without `/api/v1` |
 | `VITE_GITHUB_URL` | empty | Repository link shown in the sidebar; must start with `https://` |
 
@@ -140,12 +175,16 @@ Vite reads these values during the build, so **deploy again after changing them*
 
 ## Known limitations
 
-- No dataset upload and no statistical analysis yet.
+- No statistical analysis yet: no tests, charts or reports.
+- The preview cannot be sorted or searched, cells cannot be edited, and Parquet, `.xls`, `.xlsb` and
+  `.ods` files are not supported.
+- Datasets work only on your own computer. They are off in production, including the demo.
 - No accounts: everyone who uses the same API shares one workspace.
 - A free Render service sleeps after 15 minutes without traffic and takes about a minute to wake.
   The interface reports the API as not reachable during that time, then reconnects by itself.
 - Files on a free Render service, including the SQLite database, are erased whenever it sleeps,
-  restarts or is deployed again. Nothing is lost in Phase 1, because no user data is stored.
+  restarts or is deployed again. Nothing is lost while datasets are off, because no user data is
+  stored.
 
 ## Contributing
 
