@@ -9,8 +9,9 @@ assumptions, choose suitable tests, run them and interpret the results responsib
 > you run BayesCheck on your own computer. The demo does not accept datasets, and **no statistical
 > test can be run yet.**
 
-Demo: <https://bayescheck.netlify.app>. Its API runs on a free server that sleeps when idle, so the
-first visit can take about a minute to connect.
+Demo: <https://bayescheck.netlify.app>. It shows the interface only: **no backend is connected at
+present**, so datasets and live information are not available there. To use them,
+[run BayesCheck locally](#run-it-locally).
 
 Despite the name, all currently planned methods are frequentist.
 
@@ -120,7 +121,7 @@ npm test
 | `BAYESCHECK_MAX_EXPANDED_BYTES` | `200000000` | Largest size of an XLSX workbook once it is decompressed |
 | `BAYESCHECK_MAX_STORAGE_BYTES` | `1000000000` | Most space for all datasets |
 | `VITE_API_BASE_URL` | empty | Address of the API if it has a different origin, without `/api/v1` |
-| `VITE_GITHUB_URL` | empty | Repository link shown in the sidebar; must start with `https://` |
+| `VITE_GITHUB_URL` | empty | Repository address for the source and installation links; must start with `https://` |
 
 Backend values can go in `backend/.env`, frontend values in `frontend/.env`. See the
 `.env.example` files. `VITE_` values are built into the public JavaScript, so never put a secret in
@@ -128,8 +129,15 @@ them.
 
 ## Deploy it
 
-Both services have free tiers. Read [SECURITY.md](SECURITY.md) first. Deploy the API first, because
-the interface needs its address.
+**Current state:** only the interface is deployed, on Netlify, which publishes `main`
+automatically. `VITE_API_BASE_URL` is not set, so the site describes itself as a demo without a
+backend. No public API is running.
+
+The steps below also connect an API. Both services have free tiers. Read [SECURITY.md](SECURITY.md)
+first. Deploy the API first, because the interface needs its address. **Datasets stay off in
+production even with an API**; it adds only live status and module information.
+
+To deploy the interface alone, follow step 2 without `VITE_API_BASE_URL`.
 
 ### 1. API on Render
 
@@ -170,7 +178,8 @@ When the service is live, `https://YOUR-RENDER-SERVICE.onrender.com/api/v1/healt
 | `VITE_API_BASE_URL` | `https://YOUR-RENDER-SERVICE.onrender.com` |
 | `VITE_GITHUB_URL` | `https://github.com/AbhinavSinha-31/Bayescheck` |
 
-Vite reads these values during the build, so **deploy again after changing them**.
+Vite reads these values during the build, so **deploy again after changing them**. Without
+`VITE_GITHUB_URL`, the sidebar says "Link not configured" and the demo notice has no link.
 `frontend/public/_redirects` lets pages such as `/settings` be opened directly.
 
 ## Known limitations
@@ -178,10 +187,11 @@ Vite reads these values during the build, so **deploy again after changing them*
 - No statistical analysis yet: no tests, charts or reports.
 - The preview cannot be sorted or searched, cells cannot be edited, and Parquet, `.xls`, `.xlsb` and
   `.ods` files are not supported.
-- Datasets work only on your own computer. They are off in production, including the demo.
+- Datasets work only on your own computer. They are off in production, and the demo has no backend.
 - No accounts: everyone who uses the same API shares one workspace.
-- A free Render service sleeps after 15 minutes without traffic and takes about a minute to wake.
-  The interface reports the API as not reachable during that time, then reconnects by itself.
+- If you connect an API on a free Render service, it sleeps after 15 minutes without traffic and
+  takes about a minute to wake. The interface reports the API as not reachable during that time,
+  then reconnects by itself.
 - Files on a free Render service, including the SQLite database, are erased whenever it sleeps,
   restarts or is deployed again. Nothing is lost while datasets are off, because no user data is
   stored.

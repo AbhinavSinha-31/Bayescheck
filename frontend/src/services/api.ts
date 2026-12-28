@@ -24,7 +24,7 @@ const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 export class ApiError extends Error {
   constructor(
     message: string,
-    /** "unreachable" means no BayesCheck API answered at all. */
+    /** "unreachable" means that no API answered, "no_api" that this site has none. */
     readonly code: string,
     readonly requestId: string | null = null,
     readonly details: ErrorDetail[] = [],
@@ -36,10 +36,22 @@ export class ApiError extends Error {
 
 const unreachable = () =>
   new ApiError(
-    "The BayesCheck API is not responding. If it was idle, it can take about a minute to start. " +
+    "The BayesCheck API is not responding. It may be stopped or still starting. " +
       "The connection is checked again automatically.",
     "unreachable",
   );
+
+const noApi = () =>
+  new ApiError("This site has no BayesCheck API connected, so nothing can be loaded.", "no_api");
+
+export const isNoApi = (error: unknown) => error instanceof ApiError && error.code === "no_api";
+
+/** A static host answers unknown addresses with the interface's own page, so if the API should be
+ *  on the same address and a web page comes back, there is no API. A stopped API gives an error. */
+const isInterfacePage = (response: Response) =>
+  !API_BASE_URL &&
+  response.ok &&
+  (response.headers.get("Content-Type") ?? "").startsWith("text/html");
 
 /** Turns the body of a failed response into an error. */
 function failure(body: unknown): ApiError {
@@ -78,11 +90,12 @@ async function send(path: string, { method = "GET", signal, timeout = TIMEOUT_MS
       headers: { Accept: "application/json" },
       signal: signal ? AbortSignal.any([signal, limit]) : limit,
     });
+    if (isInterfacePage(response)) throw noApi();
     if (response.status !== 204) body = await response.json();
   } catch (error) {
     // Let React Query see its own cancellations. Anything else, including a proxy's non-JSON
     // error page, means the API did not answer.
-    if (signal?.aborted) throw error;
+    if (signal?.aborted || isNoApi(error)) throw error;
     throw unreachable();
   }
   if (!response.ok) throw failure(body);

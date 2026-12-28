@@ -6,6 +6,7 @@ import {
   datasetDetail,
   datasetList,
   FakeUpload,
+  interfacePage,
   json,
   mockApi,
   mockUploads,
@@ -51,6 +52,18 @@ describe("dataset explorer", () => {
     expect(await screen.findByText("Datasets are turned off on this server")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Choose file" })).not.toBeInTheDocument();
     expect(fetch.mock.calls.some(([path]) => path.includes("/datasets"))).toBe(false);
+  });
+
+  it.each(["/datasets", "/datasets/d1"])("explains at %s that the demo has no backend", async (path) => {
+    const fetch = mockApi({
+      "/api/v1/health": interfacePage,
+      "/api/v1/system/info": interfacePage,
+    });
+    renderApp(path);
+    expect(await screen.findByText("Datasets are not available in this demo")).toBeVisible();
+    expect(screen.getByText(/Run BayesCheck on your own computer/)).toBeVisible();
+    expect(screen.queryByLabelText("Dataset file")).not.toBeInTheDocument();
+    expect(fetch.mock.calls.some(([url]) => url.includes("/datasets"))).toBe(false);
   });
 
   it("shows an empty list with formats and limits", async () => {

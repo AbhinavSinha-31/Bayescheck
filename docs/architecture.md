@@ -62,6 +62,9 @@ The dataset endpoints do not exist when `BAYESCHECK_ENVIRONMENT=production`, unl
 - `utils/navigation.ts` is the single definition of pages, labels and help text.
 - When the API cannot be reached, the interface shows an error instead of zeros, and reloads when
   the connection returns.
+- If the interface expects the API on its own address and gets a web page instead, the site has no
+  API. The interface then describes itself as a demo and stops checking the connection. This differs
+  from an API that is down, which gives an error or no answer.
 - The dataset pages ask for datasets only if `system/info` says that the module is available.
   Otherwise they explain that datasets are turned off on this server.
 - React is a separate file in the build, so browsers can keep it when only BayesCheck changes.
