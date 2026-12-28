@@ -7,6 +7,7 @@ import { StatusDot } from "@/components/shared/StatusDot";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSystemInfo } from "@/hooks/useApi";
+import { isNoApi } from "@/services/api";
 import { API_BASE_URL } from "@/utils/config";
 import { PAGES, whyUnavailable } from "@/utils/navigation";
 
@@ -41,11 +42,13 @@ export function Documentation() {
         title="Documentation"
         description="How BayesCheck works and how to read its results."
         aside={
-          <Button asChild variant="outline">
-            <a href={`${API_BASE_URL}/api/docs`} target="_blank" rel="noreferrer">
-              API reference <ExternalLink aria-hidden />
-            </a>
-          </Button>
+          !isNoApi(error) && (
+            <Button asChild variant="outline">
+              <a href={`${API_BASE_URL}/api/docs`} target="_blank" rel="noreferrer">
+                API reference <ExternalLink aria-hidden />
+              </a>
+            </Button>
+          )
         }
       />
       <div className="grid items-start gap-5 lg:grid-cols-5">

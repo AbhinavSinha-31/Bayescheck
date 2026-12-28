@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { TriangleAlert } from "lucide-react";
+import { Info, TriangleAlert } from "lucide-react";
 import { Suspense, useEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router";
 
@@ -7,10 +7,34 @@ import { Brand, SidebarContent } from "@/components/layout/Sidebar";
 import { TopBar } from "@/components/layout/TopBar";
 import { Button } from "@/components/ui/button";
 import { HEALTH_KEY, useConnection } from "@/hooks/useApi";
+import { REPOSITORY_URL } from "@/utils/config";
 import { findPage } from "@/utils/navigation";
+
+function DemoBanner() {
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-3 border-b bg-card px-4 py-2.5 sm:px-6">
+      <Info aria-hidden className="size-4 shrink-0 text-accent-foreground" />
+      <p className="min-w-52 flex-1">
+        This public demo has no backend connected. You can look around, but datasets work only when
+        you run BayesCheck on your own computer.
+      </p>
+      {REPOSITORY_URL && (
+        <a
+          href={REPOSITORY_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-accent-foreground hover:underline"
+        >
+          Get it on GitHub
+        </a>
+      )}
+    </div>
+  );
+}
 
 function ConnectionBanner() {
   const { state, message, isChecking, check } = useConnection();
+  if (state === "none") return <DemoBanner />;
   if (state !== "offline" && state !== "degraded") return null;
   return (
     <div role="alert" className="flex flex-wrap items-center gap-3 border-b bg-card px-4 py-2.5 sm:px-6">

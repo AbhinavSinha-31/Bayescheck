@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { emptySummary, json, mockApi, networkFailure, renderApp, systemInfo } from "@/test/helpers";
+import { emptySummary, interfacePage, json, mockApi, networkFailure, renderApp, systemInfo } from "@/test/helpers";
 import { DEFAULT_PREFERENCES } from "@/types/preferences";
 import { PAGES } from "@/utils/navigation";
 
@@ -106,7 +106,7 @@ describe("overview", () => {
     expect(screen.getByText("Connected")).toBeVisible();
   });
 
-  it("recovers by itself when a sleeping API wakes up", async () => {
+  it("recovers by itself when a stopped API starts", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       mockApi({
@@ -115,7 +115,8 @@ describe("overview", () => {
         "/api/v1/workspace/summary": networkFailure,
       });
       renderApp();
-      expect((await screen.findAllByText(/can take about a minute to start/))[0]).toBeVisible();
+      expect((await screen.findAllByText(/may be stopped or still starting/))[0]).toBeVisible();
+      expect(screen.queryByText(/demo/)).not.toBeInTheDocument();
       expect(screen.getByText("Unknown")).toBeVisible();
 
       mockApi();
@@ -143,6 +144,53 @@ describe("overview", () => {
     mockApi({ "/api/v1/workspace/summary": json({ analyses: "many" }) });
     renderApp();
     expect(await screen.findByText(/does not understand/)).toBeVisible();
+  });
+});
+
+describe("public demo without an API", () => {
+  const demo = {
+    "/api/v1/health": interfacePage,
+    "/api/v1/system/info": interfacePage,
+    "/api/v1/workspace/summary": interfacePage,
+  };
+
+  it("says that no backend is connected, without asking to wait or try again", async () => {
+    mockApi(demo);
+    renderApp();
+    expect(await screen.findByText(/This public demo has no backend connected/)).toBeVisible();
+    expect(await screen.findByText("Not available in this demo")).toBeVisible();
+    expect(screen.getByText("Not connected")).toBeVisible();
+    expect(screen.queryByText(/not responding|starting|checked again/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /again/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Total")).not.toBeInTheDocument();
+  });
+
+  it("does not keep checking the connection", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const fetch = mockApi(demo);
+      renderApp();
+      await screen.findByText(/no backend connected/);
+      await screen.findByText("Not available in this demo");
+      const before = fetch.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(DEFAULT_PREFERENCES.checkInterval * 3000);
+      expect(fetch.mock.calls).toHaveLength(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers the API reference only if there is an API", async () => {
+    mockApi(demo);
+    const first = renderApp("/documentation");
+    expect(await screen.findByText("Not available in this demo")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "API reference" })).not.toBeInTheDocument();
+    first.unmount();
+
+    mockApi();
+    renderApp("/documentation");
+    expect(await screen.findByRole("link", { name: "API reference" })).toBeVisible();
   });
 });
 

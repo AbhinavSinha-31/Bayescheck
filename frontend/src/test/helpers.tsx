@@ -33,6 +33,10 @@ export const json = (body: unknown, status = 200): Reply => () => Response.json(
 
 export const networkFailure: Reply = () => Promise.reject(new TypeError("fetch failed"));
 
+/** What a static host without an API answers: the interface's own page. */
+export const interfacePage: Reply = () =>
+  new Response("<!doctype html>", { headers: { "Content-Type": "text/html; charset=UTF-8" } });
+
 /** Replaces fetch with fixed replies. Call it again to change them during a test.
  *  Keys are paths, with the method in front unless it is GET. */
 export function mockApi(overrides: Record<string, Reply> = {}) {

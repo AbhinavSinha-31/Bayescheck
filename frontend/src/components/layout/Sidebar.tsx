@@ -12,6 +12,7 @@ const connectionLabels: Record<ConnectionState, { label: string; tone: Tone }> =
   connected: { label: "Connected", tone: "success" },
   degraded: { label: "Storage or server fault", tone: "warning" },
   offline: { label: "Not reachable", tone: "error" },
+  none: { label: "Not connected", tone: "neutral" },
 };
 
 export function Brand() {

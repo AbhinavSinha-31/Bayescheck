@@ -33,4 +33,5 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Dates in the special formats of Chinese, Japanese and Korean Excel are not read as plain numbers.
 - Buttons keep enough contrast while the pointer is over them.
 - Pages other than the overview no longer return 404 on Netlify when opened directly or refreshed.
-- The message for an unreachable API explains that an idle server may still be starting.
+- The message for an unreachable API says that it may be stopped or still starting.
+- A public site without a backend says so, instead of asking visitors to wait for it.
