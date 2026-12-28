@@ -77,7 +77,7 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>. The API reference is at <http://localhost:5173/api/docs>; that page
+Open https://bayescheck.netlify.app/ . The API reference is athttps://bayescheck.netlify.app/ ; that page
 loads its viewer from a public CDN, so it needs an internet connection.
 
 To try it, open **Dataset Explorer** and drop in a CSV, TSV, TXT or XLSX file. The file is stored
