@@ -5,7 +5,7 @@ import { StatusDot, type Tone } from "@/components/shared/StatusDot";
 import { useConnection, useSystemInfo, type ConnectionState } from "@/hooks/useApi";
 import { cn } from "@/utils/cn";
 import { APP_VERSION, REPOSITORY_URL } from "@/utils/config";
-import { PAGES } from "@/utils/navigation";
+import { PAGES, whyUnavailable } from "@/utils/navigation";
 
 const connectionLabels: Record<ConnectionState, { label: string; tone: Tone }> = {
   checking: { label: "Checking", tone: "neutral" },
@@ -54,7 +54,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                   <span className="flex-1 truncate">{label}</span>{" "}
                   {module && !module.available && (
                     <span className="text-xs font-normal text-foreground/70">
-                      Phase {module.phase}
+                      {whyUnavailable(module)}
                     </span>
                   )}
                 </NavLink>

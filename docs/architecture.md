@@ -49,7 +49,7 @@ repeated in errors, because they may be private.
 | `POST /api/v1/datasets/upload` | Stores, checks and profiles the file in the request body |
 | `GET /api/v1/datasets` | Datasets, newest first, and the limits for uploads |
 | `GET /api/v1/datasets/{id}` | One dataset and its warnings |
-| `GET /api/v1/datasets/{id}/preview` | Rows as they are in the file |
+| `GET /api/v1/datasets/{id}/preview` | Rows of the file, as text |
 | `GET /api/v1/datasets/{id}/profile` | Statistics of each column |
 | `DELETE /api/v1/datasets/{id}` | Nothing; removes the dataset and its files |
 
@@ -64,11 +64,12 @@ The dataset endpoints do not exist when `BAYESCHECK_ENVIRONMENT=production`, unl
   the connection returns.
 - The dataset pages ask for datasets only if `system/info` says that the module is available.
   Otherwise they explain that datasets are turned off on this server.
+- React is a separate file in the build, so browsers can keep it when only BayesCheck changes.
 - Uploads use `XMLHttpRequest`, because `fetch` cannot report how much has been sent.
 - Components in `components/ui` follow shadcn/ui conventions, and `components.json` is configured so
   that its command-line tool can add more.
 
-## Dataset processing (Phase 2, in development)
+## Dataset processing
 
 `backend/app/datasets` contains pure functions:
 
@@ -81,19 +82,14 @@ The dataset endpoints do not exist when `BAYESCHECK_ENVIRONMENT=production`, unl
 
 ### Workbooks
 
+[File formats](file-formats.md) lists the rules. In the code:
+
 - openpyxl reads the structure and number formats. Cells are read as a stream through defusedxml,
   because openpyxl does not tell an empty cell from a formula without a saved result. A workbook with
-  5 million cells needs about 230 MB of memory.
+  5 million cells needs about 230 MB of memory and 18 seconds to upload.
 - `sheet` is the number of the worksheet, where 1 is the first; chart sheets do not count. If several
   worksheets are visible and none is chosen, the error `sheet_required` lists them.
-- The first row with content holds the column names. Values beside the named columns are refused.
-- Numbers are written in the shortest form of the stored 64-bit value, so `0.28999999999999998`
-  becomes `0.29`. Number formats are not applied; a warning says when they show percentages or
-  leading zeros.
-- Numbers with a date format become ISO 8601 text. Durations and times of day stay text.
-- Formulas give their saved result, with a warning. A formula without one is refused.
-- Merged cells are not filled in. Merged cells, hidden rows, hidden worksheets, blank rows and error
-  values are reported.
+- `test_excel_files.py` compares workbooks saved by Excel with the values Excel reported.
 
 ### Storage
 

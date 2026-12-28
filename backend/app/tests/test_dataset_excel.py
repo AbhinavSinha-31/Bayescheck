@@ -170,6 +170,26 @@ def test_date_formats(serial: str, number_format: str, shown: str) -> None:
     assert column(f'<c s="1"><v>{serial}</v></c>', formats=(number_format,)) == [shown]
 
 
+@pytest.mark.parametrize(
+    ("identifier", "stored", "shown"),
+    [
+        (14, "46053", "2026-01-31"),
+        (27, "46053", "2026-01-31"),
+        (33, "0.5", "12:00:00"),
+        (57, "46053", "2026-01-31"),
+        (1, "46053", "46053"),
+        (80, "46053", "46053"),
+    ],
+)
+def test_built_in_formats(identifier: int, stored: str, shown: str) -> None:
+    styles = f'<styleSheet xmlns="{MAIN}"><cellXfs><xf numFmtId="{identifier}"/></cellXfs>'
+    data = raw(
+        text_row(1, "a") + f'<row r="2"><c s="0"><v>{stored}</v></c></row>',
+        extra={"xl/styles.xml": f"{styles}</styleSheet>".encode()},
+    )
+    assert parse_workbook(data).columns == ((shown,),)
+
+
 def test_workbooks_that_count_from_1904() -> None:
     cell = '<c s="1"><v>44591</v></c>'
     assert column(cell, formats=("yyyy-mm-dd",), workbook='<workbookPr date1904="1"/>') == [
@@ -252,6 +272,9 @@ def test_results_that_may_be_outdated_are_reported() -> None:
     assert warning(parse_workbook(data), "outdated_results").count == 1
     data = raw(HEADER + text_row(2, "1", "2"), workbook='<calcPr fullCalcOnLoad="1"/>')
     assert parse_workbook(data).warnings == ()
+    for calculation in ("", '<calcPr calcId="191029"/>', '<calcPr fullCalcOnLoad="0"/>'):
+        codes = {w.code for w in parse_workbook(raw(rows, workbook=calculation)).warnings}
+        assert codes == {"formula_results"}
 
 
 def test_empty_results_beside_and_below_the_table_are_ignored() -> None:

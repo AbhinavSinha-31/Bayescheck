@@ -18,7 +18,7 @@ from typing import IO, Any, Protocol, cast
 from xml.etree.ElementTree import ParseError
 
 import openpyxl
-from defusedxml.ElementTree import XMLParser
+from defusedxml.ElementTree import XMLParser, fromstring
 from openpyxl.reader.excel import ExcelReader
 from openpyxl.styles.numbers import (
     BUILTIN_FORMATS,
@@ -203,14 +203,16 @@ def _read_structure(archive: zipfile.ZipFile) -> _Workbook:
         if relation.Type.endswith("/worksheet")
     ]
     strings = reader.package.find(SHARED_STRINGS)
-    calculation = reader.wb.calculation
+    # openpyxl reports that a recalculation is requested if the workbook does not mention it.
+    root = fromstring(archive.read(reader.parser.workbook_part_name), forbid_dtd=True)
+    calculation = root.find(f"{{{SHEET_MAIN_NS}}}calcPr")
     custom = reader.wb._number_formats
     return _Workbook(
         archive=archive,
         sheets=sheets,
         styles=[
             _style(
-                BUILTIN_FORMATS.get(style.numFmtId, "General")
+                _built_in_format(style.numFmtId)
                 if style.numFmtId < BUILTIN_FORMATS_MAX_SIZE
                 else custom[style.numFmtId - BUILTIN_FORMATS_MAX_SIZE]
             )
@@ -218,8 +220,18 @@ def _read_structure(archive: zipfile.ZipFile) -> _Workbook:
         ],
         epoch=reader.wb.epoch,
         strings_path=strings.PartName.lstrip("/") if strings else None,
-        recalculates=bool(calculation and calculation.fullCalcOnLoad),
+        recalculates=calculation is not None and calculation.get("fullCalcOnLoad") in ("1", "true"),
     )
+
+
+def _built_in_format(identifier: int) -> str:
+    # Chinese, Japanese and Korean versions of Excel use these for dates and times. openpyxl does
+    # not know them, and without this such dates would look like ordinary numbers.
+    if 32 <= identifier <= 35:
+        return "h:mm:ss"
+    if 27 <= identifier <= 36 or 50 <= identifier <= 58:
+        return "yyyy-mm-dd"
+    return BUILTIN_FORMATS.get(identifier, "General")
 
 
 def _style(number_format: str) -> str:

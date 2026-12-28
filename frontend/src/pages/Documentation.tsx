@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSystemInfo } from "@/hooks/useApi";
 import { API_BASE_URL } from "@/utils/config";
-import { PAGES } from "@/utils/navigation";
+import { PAGES, whyUnavailable } from "@/utils/navigation";
 
 const principles = [
   [
@@ -84,7 +84,7 @@ export function Documentation() {
                       </Link>
                       <span className="flex items-center gap-1.5 text-muted-foreground">
                         <StatusDot tone={module.available ? "success" : "neutral"} />
-                        {module.available ? "Available" : `Phase ${module.phase}`}
+                        {module.available ? "Available" : whyUnavailable(module)}
                       </span>
                     </li>
                   ))}

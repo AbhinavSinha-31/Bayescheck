@@ -13,8 +13,8 @@ Only the latest version on `main` is supported.
 
 - **No accounts or access control.** Anyone who can reach the API can use every endpoint.
 - **No separation between users.** Everyone who uses the same API shares one workspace.
-- **Datasets are for local use.** Phase 2 is in development. Its API stores uploaded files on the
-  computer that runs it. It is off when `BAYESCHECK_ENVIRONMENT=production`, and in that case no
+- **Datasets are for local use.** The dataset API stores uploaded files on the computer that
+  runs it. It is off when `BAYESCHECK_ENVIRONMENT=production`, and in that case no
   endpoint accepts or stores user data.
 - **No rate limiting.** A public deployment relies on its hosting provider for protection against
   excessive traffic.
@@ -35,6 +35,9 @@ The dataset API has these safeguards:
 - Uploads need a content type and header that a browser sends to another site only with permission.
 - Files are stored under generated identifiers. The name of an uploaded file is only a label.
 - File size, cells, columns and total storage are limited. Files are read as text and never run.
+- A failed or cancelled upload leaves no files. What a crash leaves behind is removed at the next
+  start.
+- Every stored file has a checksum. If the file was changed, the preview refuses to show it.
 - XLSX workbooks are limited to 200 MB once decompressed, and this is checked before anything is
   decompressed. Their XML is read with defusedxml, which refuses entities and external references.
   Formulas are never calculated, links are never followed, and workbooks with macros are refused.
@@ -50,9 +53,8 @@ user data. In a public deployment:
   read responses in a browser. It is not access control, and other programs can still call the API.
 - Do not put secrets in `VITE_` variables. They are part of the public JavaScript.
 
-**Do not set `BAYESCHECK_ENABLE_DATASETS=true` on a public server.** Before uploads are offered there, the project needs separation between users, limits on size and request rate, and lasting
-storage. Safeguards for uploaded files are listed in the
-[implementation plan](docs/implementation-plan.md).
+**Do not set `BAYESCHECK_ENABLE_DATASETS=true` on a public server.** Before uploads are offered there,
+the project needs accounts, separation between users, a limit on the request rate and lasting storage.
 
 ## Logs and errors
 

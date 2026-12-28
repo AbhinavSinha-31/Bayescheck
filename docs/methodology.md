@@ -1,6 +1,11 @@
 # Statistical methodology
 
-No statistical method is implemented yet. These rules apply to every method that is added.
+No statistical test is implemented yet. These rules apply to every method that is added.
+
+Column profiles describe one column at a time. They leave out missing values and are calculated with
+pandas: the standard deviation divides by n − 1, quartiles are interpolated linearly, and skewness and
+excess kurtosis are adjusted for sample size. A value that is not defined is reported as unavailable,
+with the reason.
 
 1. **Established implementations.** Use SciPy, Statsmodels or scikit-learn. Test any formula of our
    own against one of them or a published example.

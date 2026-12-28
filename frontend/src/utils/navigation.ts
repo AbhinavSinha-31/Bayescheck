@@ -11,6 +11,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import type { ModuleStatus } from "@/types/api";
+
 export interface HelpTopic {
   question: string;
   answer: string;
@@ -227,4 +229,10 @@ export function findPage(pathname: string): PageInfo | undefined {
   return PAGES.find(
     (page) => page.path === normalised || (page.child !== undefined && page.path === parent),
   );
+}
+
+/** Why a module is unavailable: it is not built yet, or this server has it switched off. */
+export function whyUnavailable({ id, phase }: ModuleStatus): string {
+  const isBuilt = PAGES.some(({ moduleId, planned }) => moduleId === id && !planned);
+  return isBuilt ? "Off" : `Phase ${phase}`;
 }

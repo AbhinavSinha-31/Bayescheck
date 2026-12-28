@@ -462,6 +462,14 @@ def test_reading_alternates_between_datasets(client: TestClient) -> None:
         assert row["cells"] == [str(i)]
 
 
+def test_changed_workbook_is_not_shown_as_the_original(tmp_path: Path) -> None:
+    with client_with(tmp_path) as client:
+        dataset_id = upload(client, table(["a"], [1]), "a.xlsx").json()["id"]
+    (tmp_path / "datasets" / dataset_id / "original").write_bytes(table(["a"], [2]))
+    with client_with(tmp_path) as client:
+        assert client.get(f"{URL}/{dataset_id}/preview").status_code == 503
+
+
 def test_changed_file_is_not_shown_as_the_original(tmp_path: Path) -> None:
     with client_with(tmp_path) as client:
         dataset_id = upload(client).json()["id"]
@@ -517,6 +525,7 @@ def test_file_names_and_values_are_not_logged(
 def test_production_has_no_dataset_routes(tmp_path: Path) -> None:
     with client_with(tmp_path, environment="production") as client:
         assert upload(client).status_code == 404
+        assert upload(client, table(["a"], [1]), "a.xlsx").status_code == 404
         assert client.get(URL).status_code == 404
         assert client.delete(f"{URL}/{uuid4()}").status_code == 404
         assert not [p for p in client.get("/api/openapi.json").json()["paths"] if "datasets" in p]

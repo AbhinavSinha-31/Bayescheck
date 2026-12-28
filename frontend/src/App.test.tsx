@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { emptySummary, json, mockApi, networkFailure, renderApp } from "@/test/helpers";
+import { emptySummary, json, mockApi, networkFailure, renderApp, systemInfo } from "@/test/helpers";
 import { DEFAULT_PREFERENCES } from "@/types/preferences";
 import { PAGES } from "@/utils/navigation";
 
@@ -35,13 +35,22 @@ describe("navigation", () => {
     expect(within(dialog).getByText(/prove normality/)).toBeInTheDocument();
   });
 
-  it("marks only unavailable modules with a phase", async () => {
-    mockApi();
+  it("says whether an unavailable module is switched off or not built yet", async () => {
+    mockApi({
+      "/api/v1/system/info": json({
+        ...systemInfo,
+        modules: [
+          ...systemInfo.modules,
+          { id: "reports", name: "Reports", phase: 8, available: false },
+        ],
+      }),
+    });
     renderApp();
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(await within(nav).findByRole("link", { name: "Dataset Explorer Phase 2" })).toBeVisible();
+    expect(await within(nav).findByRole("link", { name: "Dataset Explorer Off" })).toBeVisible();
+    expect(within(nav).getByRole("link", { name: "Reports Phase 8" })).toBeVisible();
     expect(within(nav).getByRole("link", { name: "Statistical Analysis" })).toBeVisible();
-    expect(screen.getByText("1 of 2 available")).toBeVisible();
+    expect(screen.getByText("1 of 3 available")).toBeVisible();
   });
 });
 
